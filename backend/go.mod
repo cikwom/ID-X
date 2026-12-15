@@ -1,4 +1,4 @@
-module id-x/backend
+module github.com/cikwom/id-x/backend
 
 go 1.23.0
 
