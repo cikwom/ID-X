@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d2b">
+  <title>Administrator workspace · ID-X</title>
+  <link rel="stylesheet" href="/admin.css">
+  <script src="/admin.js" defer></script>
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="/" aria-label="ID-X home"><span class="brand-mark">ID</span><span>ID-X<small>ADMIN WORKSPACE</small></span></a>
+    <div class="top-actions"><span id="identity" class="identity" hidden></span><button id="logout" class="button button-quiet" hidden>Sign out</button></div>
+  </header>
+  <main class="shell">
+    <section id="login-view" class="login-layout">
+      <div class="intro">
+        <p class="eyebrow">RESTRICTED ACCESS · NIGERIA</p>
+        <h1>Directory operations, with accountability built in.</h1>
+        <p>Sign in with an administrator account provisioned by the platform. There is no public administrator registration.</p>
+        <div class="security-note"><span>✓</span><div><b>Protected workspace</b><small>Session cookies, role checks and CSRF protection are enforced by the API.</small></div></div>
+      </div>
+      <form id="login-form" class="panel login-panel">
+        <p class="eyebrow">ADMINISTRATOR SIGN IN</p>
+        <h2>Welcome back</h2>
+        <label>Email address<input name="email" type="email" autocomplete="username" required maxlength="254"></label>
+        <label>Password<input name="password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+        <button class="button button-primary" type="submit">Sign in <span aria-hidden="true">→</span></button>
+        <p id="login-error" class="error" role="alert" hidden></p>
+        <small class="fine-print">For authorised staff only. Contact your platform administrator if you need access.</small>
+      </form>
+    </section>
+
+    <section id="dashboard-view" hidden>
+      <div class="page-heading">
+        <div><p class="eyebrow">ID-X OPERATIONS</p><h1>Administrator dashboard</h1><p class="muted">Monitor directory records and review submissions independently.</p></div>
+        <span id="role-chip" class="role-chip"></span>
+      </div>
+      <div id="dashboard-error" class="alert alert-error" role="alert" hidden></div>
+      <section class="stats-grid" aria-label="Directory summary">
+        <article class="stat-card"><span>Pending agencies</span><strong id="pending-agencies">—</strong><small>Awaiting independent review</small></article>
+        <article class="stat-card"><span>Pending commands</span><strong id="pending-commands">—</strong><small>Awaiting independent review</small></article>
+        <article class="stat-card"><span>Pending officers</span><strong id="pending-officers">—</strong><small>Awaiting independent review</small></article>
+        <article class="stat-card published"><span>Published records</span><strong id="published-total">—</strong><small><span id="published-detail">Agencies · commands · officers</span></small></article>
+      </section>
+      <section class="workspace">
+        <div class="section-title"><div><p class="eyebrow">VERIFICATION WORKFLOW</p><h2>Review submissions</h2></div><button id="refresh" class="button button-outline">Refresh data</button></div>
+        <div class="tabs" role="tablist" aria-label="Submission type">
+          <button class="tab active" role="tab" aria-selected="true" data-queue="agencies">Agencies <span id="agency-count">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-queue="commands">Commands <span id="command-count">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-queue="officers">Officers <span id="officer-count">0</span></button>
+        </div>
+        <div id="queue-status" class="queue-status" role="status" aria-live="polite">Loading submissions…</div>
+        <div id="queue-list" class="queue-list"></div>
+      </section>
+      <aside class="workflow-note"><b>Verification is not publication.</b> Approval marks a record as verified but keeps it unpublished. Publication remains a separate, authorised action. The API currently has publish endpoints but does not yet expose a verified-unpublished queue for this screen.</aside>
+    </section>
+    <footer><span>ID-X · Public accountability</span><span>Administrator activity is subject to audit.</span></footer>
+  </main>
+</body>
+</html>
