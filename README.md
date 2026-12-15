@@ -16,6 +16,7 @@ ID-X is an accountability and case-routing platform. It does **not** replace an 
 6. **Institutional routing:** route cases to the relevant agency command, headquarters, or legally authorised oversight body. ID-X can record referral and follow-up; only the authorised institution can investigate and sanction.
 7. **Accessibility:** design for mobile devices, low bandwidth, clear language, and assistive technology.
 8. **No invented verification:** verification must be based on documented, authorised sources and a recorded review process.
+9. **Accountability without unrestricted surveillance:** abuse investigations must follow documented rules, necessity, proportionality, access controls, and applicable law. No agency receives unrestricted access to identify anonymous reporters.
 
 ## Initial jurisdiction and agencies
 
@@ -61,6 +62,7 @@ Agency names, mandates, complaint destinations, and contact routes must be check
 - Referral to the appropriate agency command or authorised oversight body.
 - A private case reference and status timeline for the complainant.
 - Review for duplicates, abuse, threats, and potentially malicious submissions without treating an allegation as fact.
+- A documented process for handling suspected deliberate false reports that does not punish good-faith mistakes or deter legitimate complaints.
 
 ### Stage 4 — Accountability and transparency
 
@@ -86,15 +88,20 @@ A citizen must still be able to submit a report. The form should capture the inf
 
 The platform should explain that these details may help an authorised agency identify the personnel on duty. Do not require a citizen to approach an officer, photograph them, or obtain an ID to proceed.
 
-## Proposed reporting identity policy — decision required
+## Reporting identity and abuse-prevention policy
 
-Recommended direction: **both anonymous and verified/confidential reporting**.
+The product direction is to support **both anonymous and confidential reporting**.
 
-- **Anonymous:** no account or identity disclosure required. Explain that follow-up may be limited if the complainant cannot be contacted.
-- **Confidential / verified:** the complainant may provide and verify contact details for follow-up, while those details remain private and are not shown publicly.
-- Never promise absolute anonymity where technical logs, legal obligations, or a referral process may create limits. Explain the actual policy before submission.
+- **Anonymous:** no account or direct identity details are required to submit. Follow-up may be limited if the reporter cannot be contacted.
+- **Confidential:** a reporter may provide and verify contact details for follow-up. Those details are private, access-restricted, and never displayed publicly.
+- **Do not promise absolute anonymity:** the service may process limited technical and security metadata (for example, abuse-prevention logs). Before submission, explain exactly what is collected, why, how long it is retained, who can access it, and the circumstances in which it may be disclosed.
+- **No routine police lookup:** police or another agency must not have a live search tool, automatic identity reveal, or unrestricted access to reporter metadata.
+- **Lawful, controlled disclosure only:** if identifying information is held and a credible, serious suspected abuse case requires it, disclosure may be considered only where legally authorised, necessary, proportionate, documented, and approved through a defined independent privacy/legal review process. A valid legal demand must be assessed and recorded. Do not disclose merely because an officer or agency asks informally.
+- **Protect good-faith reporters:** an inaccurate, mistaken, incomplete, or unsubstantiated complaint is not automatically a false report. Deliberate fabrication must be assessed using evidence and fair procedures.
+- **Abuse controls:** use proportionate rate limits, spam and duplicate detection, evidence integrity controls, and restricted audit logs. Avoid collecting more identifying data than necessary.
+- **Separation of duties:** staff who handle complaints should not be able to casually access identity/security logs. Log and review every privileged access.
 
-This policy must be confirmed before implementing final account and complaint workflows.
+The precise metadata, retention periods, legal disclosure workflow, and independent review authority must be designed with qualified Nigerian privacy and legal advice before live reporting launches. Technical logging can create re-identification risk; the interface must be honest about this.
 
 ## Trust, privacy, and governance requirements
 
@@ -107,6 +114,7 @@ Before live public launch, define and review:
 - Moderation, defamation risk, correction requests, malicious reports, and due-process safeguards.
 - Agency onboarding and proof that an agency representative is authorised.
 - Clear distinction between "submitted", "referred", "under review", and "officially determined" outcomes.
+- An independent, documented process for any request to disclose reporter-identifying data.
 
 Do not launch public allegation pages or public officer misconduct rankings as part of the MVP.
 
@@ -124,7 +132,7 @@ Do not launch public allegation pages or public officer misconduct rankings as p
 
 The repository was initially created with a minimal README. This document records the agreed product direction and build plan; it does not mean any application features, integrations, legal reviews, or security controls have already been implemented.
 
-- [ ] Confirm anonymous / confidential / verified reporting policy.
+- [ ] Confirm anonymous / confidential reporting policy and disclosure safeguards.
 - [ ] Inspect and document the existing repository structure and technology stack.
 - [ ] Agree MVP architecture and data model.
 - [ ] Implement the first user-visible application slice.
