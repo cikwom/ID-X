@@ -100,6 +100,17 @@ The product direction is to support **both anonymous and confidential reporting*
 
 These are product and governance requirements, not implemented security controls.
 
+### Additional safeguards for reporter identity and abuse prevention
+
+- **Technical metadata transparency:** limited technical/security metadata (for example, abuse-prevention logs) may be processed. Before submission, explain exactly what is collected, why, how long it is retained, who can access it, and the circumstances in which it may be disclosed.
+- **No informal disclosure:** do not disclose reporter identity merely because an officer or agency asks informally. Any valid legal demand must be assessed and recorded.
+- **Independent review:** where identifying information is held and disclosure is legally authorised, necessary, and proportionate, require a defined independent privacy/legal review and a documented decision.
+- **Separation of duties:** ordinary complaint handlers must not casually access reporter identity or security logs. Restrict and log privileged access, and review those access records.
+- **Good-faith protection:** mistakes, incomplete reports, and unsubstantiated allegations are not automatically deliberate false reports. Assess suspected fabrication using evidence and fair procedures.
+- **Data minimisation:** avoid collecting more identifying data than is necessary for the stated reporting and safety purposes.
+
+These safeguards are product requirements, not implemented controls. The exact metadata, retention periods, lawful disclosure workflow, and independent review authority require qualified Nigerian privacy/legal advice before live reporting launches.
+
 ## Trust, privacy, and governance requirements
 
 Before live public launch, define and review:
