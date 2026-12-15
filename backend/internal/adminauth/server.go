@@ -55,6 +55,14 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	mux.Handle("GET /api/v1/admin/agencies/review-queue", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.agencyReviewQueue)))
 	mux.Handle("POST /api/v1/admin/agencies/{agencyID}/review", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.reviewAgency)))
 	mux.Handle("POST /api/v1/admin/agencies/{agencyID}/publish", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.publishAgency)))
+	mux.Handle("POST /api/v1/admin/commands", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.createCommand)))
+	mux.Handle("GET /api/v1/admin/commands/review-queue", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.commandReviewQueue)))
+	mux.Handle("POST /api/v1/admin/commands/{commandID}/review", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.reviewCommand)))
+	mux.Handle("POST /api/v1/admin/commands/{commandID}/publish", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.publishCommand)))
+	mux.Handle("POST /api/v1/admin/officers", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.createOfficer)))
+	mux.Handle("GET /api/v1/admin/officers/review-queue", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.officerReviewQueue)))
+	mux.Handle("POST /api/v1/admin/officers/{officerID}/review", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.reviewOfficer)))
+	mux.Handle("POST /api/v1/admin/officers/{officerID}/publish", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.publishOfficer)))
 	return securityHeaders(mux)
 }
 
