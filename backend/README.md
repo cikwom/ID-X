@@ -50,7 +50,17 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /readyz` — database readiness.
 - `GET /api/v1/agencies` — enabled agencies with verified records and approved source records.
 - `GET /api/v1/agencies/{agencyID}/commands` — enabled, verified commands with approved source records.
-- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.\n- `POST /api/v1/admin/sources` — directory managers submit a source for review.\n- `POST /api/v1/admin/agencies` — directory managers submit an agency linked to a pending source.\n- `GET /api/v1/admin/agencies/review-queue` — verifiers view pending agency submissions.\n- `POST /api/v1/admin/agencies/{agencyID}/review` — a different administrator with the verifier role approves or rejects the source and agency record.\n- `POST /api/v1/admin/agencies/{agencyID}/publish` — directory managers publish an agency only after successful verification.
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.
+- `POST /api/v1/admin/sources` — directory managers submit a source for review.
+- `POST /api/v1/admin/agencies` — directory managers submit an agency linked to a pending source.
+- `GET /api/v1/admin/agencies/review-queue` — verifiers view pending agency submissions.
+- `POST /api/v1/admin/agencies/{agencyID}/review` — a different administrator with the verifier role approves or rejects the source and agency record.
+- `POST /api/v1/admin/agencies/{agencyID}/publish` — directory managers publish an agency only after successful verification.
+- `POST /api/v1/admin/commands` and `POST /api/v1/admin/officers` — submit command and officer records linked to pending sources.
+- `GET /api/v1/admin/commands/review-queue` and `GET /api/v1/admin/officers/review-queue` — verifiers inspect pending records.
+- `POST /api/v1/admin/commands/{commandID}/review` and `POST /api/v1/admin/officers/{officerID}/review` — independent verification decisions.
+- `POST /api/v1/admin/commands/{commandID}/publish` and `POST /api/v1/admin/officers/{officerID}/publish` — publish verified records after agency publication.
+- `GET /api/v1/admin/dashboard/summary` — role-protected aggregate counts for pending and published records.
 
 Directory responses deliberately omit service numbers, internal notes, evidence and other restricted fields. Empty directory results are expected until authoritative sources have been reviewed and records have been explicitly enabled.
 
@@ -71,13 +81,13 @@ go run ./cmd/api
 
 Set `APP_ORIGIN` to the exact browser origin (for example `https://id-x.example.org`). Secure cookies are enabled by default. For local HTTP-only development, explicitly set `AUTH_COOKIE_SECURE=false`; never do this in production. The bootstrap command refuses to run if any administrator already exists and writes an audit event.
 
-Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin.
+Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin. Role-protected agency, command, and officer submission/review/publication endpoints are available under `/api/v1/admin/`. The dashboard summary is available at `GET /api/v1/admin/dashboard/summary`.
 
 See [the administrator access design](../docs/admin-access-design.md) for the permission model and remaining security requirements.
 
 ## Current limitations
 
-- Public directory endpoints are read-only; there are no administration or verification write routes.
-- Administrator login/session endpoints and first-admin CLI provisioning are implemented. Directory write routes, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
+- Public directory endpoints remain read-only; administrative writes are role-protected and audited.
+- Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. A browser-based administrator dashboard, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
 - The API does not accept or process complaints.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.
