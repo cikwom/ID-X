@@ -64,6 +64,12 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 
 Directory responses deliberately omit service numbers, internal notes, evidence and other restricted fields. Empty directory results are expected until authoritative sources have been reviewed and records have been explicitly enabled.
 
+## Administrator workspace
+
+The Go API serves the administrator interface at `/admin` from embedded assets on the same origin as the API. It uses the existing administrator session cookies, reads the CSRF cookie only to send the required request header, and never stores passwords or session tokens in browser storage. The dashboard shows aggregate counts and role-aware agency, command, and officer review queues. Approve/reject actions are confirmed and audited by the existing API. It does not provide public administrator registration.
+
+The current API does not yet expose verified-but-unpublished queue endpoints, so publication is intentionally not offered in the UI; verification and publication remain separate operations. Serve the page from the API origin (the included Go server does this at `/admin`) so the strict same-origin cookie policy is preserved.
+
 ## Administrator access foundation
 
 Migration `0002_admin_access_foundation.sql` adds administrator accounts, opaque session-token digests, and append-only audit-event storage. It deliberately creates **no default administrator** and exposes no public sign-up route.
@@ -88,6 +94,6 @@ See [the administrator access design](../docs/admin-access-design.md) for the pe
 ## Current limitations
 
 - Public directory endpoints remain read-only; administrative writes are role-protected and audited.
-- Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. A browser-based administrator dashboard, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
+- Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. The browser-based administrator dashboard is available at `/admin`; verified-but-unpublished queue endpoints and publication controls, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
 - The API does not accept or process complaints.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.
