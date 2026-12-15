@@ -47,3 +47,31 @@ func TestProtectedDirectoryRouteRequiresAuthentication(t *testing.T) {
 		t.Fatalf("expected unauthenticated request to be rejected, got %d", recorder.Code)
 	}
 }
+
+
+func TestCommandAndOfficerAdminRoutesRequireAuthentication(t *testing.T) {
+	handler := New(nil, nil)
+	cases := []struct {
+		method string
+		path   string
+	}{
+		{http.MethodPost, "/api/v1/admin/commands"},
+		{http.MethodGet, "/api/v1/admin/commands/review-queue"},
+		{http.MethodPost, "/api/v1/admin/commands/00000000-0000-0000-0000-000000000001/review"},
+		{http.MethodPost, "/api/v1/admin/commands/00000000-0000-0000-0000-000000000001/publish"},
+		{http.MethodPost, "/api/v1/admin/officers"},
+		{http.MethodGet, "/api/v1/admin/officers/review-queue"},
+		{http.MethodPost, "/api/v1/admin/officers/00000000-0000-0000-0000-000000000001/review"},
+		{http.MethodPost, "/api/v1/admin/officers/00000000-0000-0000-0000-000000000001/publish"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.method+" "+tc.path, func(t *testing.T) {
+			recorder := httptest.NewRecorder()
+			request := httptest.NewRequest(tc.method, tc.path, strings.NewReader(`{}`))
+			handler.ServeHTTP(recorder, request)
+			if recorder.Code != http.StatusUnauthorized {
+				t.Fatalf("expected 401 for unauthenticated route, got %d", recorder.Code)
+			}
+		})
+	}
+}
