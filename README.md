@@ -157,9 +157,9 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
 - [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
 - [ ] Import reviewed Nigeria state/LGA reference data.
-- [ ] Build the directory administration and independent verification workflow.
+- [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).\n- [ ] Build the administrator dashboard and extend the workflow to commands and officer records.
 
-The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Directory write routes remain disabled; role middleware is available for future protected routes. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency source and submission routes are now role-protected and audited. Independent verifiers cannot approve their own agency submissions, and verified agencies remain unpublished until a separate explicit publish action. The admin dashboard and command/officer workflows are still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
