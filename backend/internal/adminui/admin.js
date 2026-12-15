@@ -266,6 +266,10 @@ function bindSubmissionForm(formId, endpoint, statusId, successMessage) {
       const result = await api(endpoint, { method: "POST", body: JSON.stringify(payload) });
       const id = result?.id || result?.agency_id || "";
       status.textContent = id ? `${successMessage} Record ID: ${id}` : successMessage;
+      if (formId === "source-form" && id) {
+        status.textContent = `${successMessage} Source ID: ${id}`;
+        for (const selector of ["#agency-source-id", "#command-source-id", "#officer-source-id"]) document.querySelector(selector).value = id;
+      }
       form.reset();
       if (sourceField) sourceField.value = sourceValue;
       await loadSummary();
@@ -290,25 +294,6 @@ bindSubmissionForm("source-form", "/api/v1/admin/sources", "source-form-status",
 bindSubmissionForm("agency-form", "/api/v1/admin/agencies", "agency-form-status", "Agency submitted as unverified and unpublished.");
 bindSubmissionForm("command-form", "/api/v1/admin/commands", "command-form-status", "Command submitted as unverified and unpublished.");
 bindSubmissionForm("officer-form", "/api/v1/admin/officers", "officer-form-status", "Officer submitted as unverified and unpublished.");
-document.querySelector("#source-form").addEventListener("submit", async () => {
-  // The generic handler updates the source ID after the request below completes.
-});
-const originalSourceSubmit = document.querySelector("#source-form");
-originalSourceSubmit.addEventListener("submit", async () => {
-  const status = document.querySelector("#source-form-status");
-  const sourceIdField = document.querySelector("#agency-source-id");
-  const sourceFields = ["#command-source-id", "#officer-source-id"];
-  const observer = new MutationObserver(() => {
-    const match = status.textContent.match(/Source ID: ([0-9a-f-]{36})/i);
-    if (match) {
-      sourceIdField.value = match[1];
-      for (const selector of sourceFields) document.querySelector(selector).value = match[1];
-    }
-  });
-  observer.observe(status, { childList: true, characterData: true, subtree: true });
-  setTimeout(() => observer.disconnect(), 10000);
-});
-
 loginForm.addEventListener("submit", async event => {
   event.preventDefault();
   loginError.hidden = true;
