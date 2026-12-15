@@ -10,9 +10,9 @@ import (
 	"syscall"
 	"time"
 
-	"id-x/backend/internal/config"
-	"id-x/backend/internal/httpapi"
-	"id-x/backend/internal/store"
+	"github.com/cikwom/id-x/backend/internal/config"
+	"github.com/cikwom/id-x/backend/internal/httpapi"
+	"github.com/cikwom/id-x/backend/internal/store"
 )
 
 func main() {
