@@ -2,6 +2,7 @@ package adminui
 
 import (
 	"embed"
+	"io"
 	"io/fs"
 	"net/http"
 )
@@ -45,10 +46,10 @@ func serveAsset(w http.ResponseWriter, assets fs.FS, name string) {
 		return
 	}
 	defer file.Close()
-	info, err := file.Stat()
+	content, err := io.ReadAll(file)
 	if err != nil {
-		http.NotFound(w, nil)
+		http.Error(w, "asset unavailable", http.StatusInternalServerError)
 		return
 	}
-	http.ServeContent(w, nil, name, info.ModTime(), file)
+	_, _ = w.Write(content)
 }
