@@ -157,15 +157,18 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
 - [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
 - [ ] Import reviewed Nigeria state/LGA reference data.
-- [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).\n- [ ] Build the administrator dashboard and extend the workflow to commands and officer records.
+- [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).\n- [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
+- [x] Add role-protected aggregate dashboard summary API.
+- [ ] Build the browser-based administrator dashboard UI.
+- [ ] Import reviewed Nigeria state/LGA reference data.
 
-The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency source and submission routes are now role-protected and audited. Independent verifiers cannot approve their own agency submissions, and verified agencies remain unpublished until a separate explicit publish action. The admin dashboard and command/officer workflows are still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending and published counts; the browser-based admin interface and reviewed Nigeria state/LGA import are still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Add audited directory administration and independent verification workflow, applying explicit role permissions to every route.
-2. Add reviewed Nigeria state/LGA reference data and build directory search.
-3. Continue citizen protection and secure complaint management.
+1. Build the browser-based administrator dashboard on the role-protected APIs.
+2. Import reviewed Nigeria state/LGA reference data and build directory search.
+3. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
 4. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
 
 ## Development and contribution
