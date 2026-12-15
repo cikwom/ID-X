@@ -71,13 +71,13 @@ go run ./cmd/api
 
 Set `APP_ORIGIN` to the exact browser origin (for example `https://id-x.example.org`). Secure cookies are enabled by default. For local HTTP-only development, explicitly set `AUTH_COOKIE_SECURE=false`; never do this in production. The bootstrap command refuses to run if any administrator already exists and writes an audit event.
 
-Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin.
+Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin. Role-protected agency, command, and officer submission/review/publication endpoints are available under `/api/v1/admin/`. The dashboard summary is available at `GET /api/v1/admin/dashboard/summary`.
 
 See [the administrator access design](../docs/admin-access-design.md) for the permission model and remaining security requirements.
 
 ## Current limitations
 
 - Public directory endpoints are read-only; there are no administration or verification write routes.
-- Administrator login/session endpoints and first-admin CLI provisioning are implemented. Directory write routes, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
+- Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. A browser-based administrator dashboard, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
 - The API does not accept or process complaints.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.
