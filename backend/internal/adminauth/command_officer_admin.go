@@ -41,6 +41,8 @@ func (s *Server) createCommand(w http.ResponseWriter, r *http.Request) {
 		FROM agencies a CROSS JOIN directory_sources src
 		WHERE a.id = $1::uuid AND a.verification_status = 'verified'
 		  AND src.id = $8::uuid AND src.review_status = 'pending'
+		  AND ($2 = '' OR EXISTS (SELECT 1 FROM agency_commands parent WHERE parent.id = NULLIF($2, '')::uuid AND parent.agency_id = a.id))
+		  AND ($3 = '' OR EXISTS (SELECT 1 FROM jurisdictions j WHERE j.id = NULLIF($3, '')::uuid))
 		RETURNING id::text
 	`, agencyID, parentID, jurisdictionID, kind, name, contactURL, phone, sourceID).Scan(&id)
 	if errors.Is(err, sql.ErrNoRows) { writeError(w, 400, "verified_agency_and_pending_source_required"); return }
