@@ -31,10 +31,9 @@
         <small class="fine-print">For authorised staff only. Contact your platform administrator if you need access.</small>
       </form>
     </section>
-
     <section id="dashboard-view" hidden>
       <div class="page-heading">
-        <div><p class="eyebrow">ID-X OPERATIONS</p><h1>Administrator dashboard</h1><p class="muted">Monitor directory records and review submissions independently.</p></div>
+        <div><p class="eyebrow">ID-X OPERATIONS</p><h1>Administrator dashboard</h1><p class="muted">Monitor submissions, verify records independently, and publish approved directory entries.</p></div>
         <span id="role-chip" class="role-chip"></span>
       </div>
       <div id="dashboard-error" class="alert alert-error" role="alert" hidden></div>
@@ -42,19 +41,25 @@
         <article class="stat-card"><span>Pending agencies</span><strong id="pending-agencies">—</strong><small>Awaiting independent review</small></article>
         <article class="stat-card"><span>Pending commands</span><strong id="pending-commands">—</strong><small>Awaiting independent review</small></article>
         <article class="stat-card"><span>Pending officers</span><strong id="pending-officers">—</strong><small>Awaiting independent review</small></article>
+        <article class="stat-card"><span>Agencies to publish</span><strong id="unpublished-agencies">—</strong><small>Verified and source-approved</small></article>
+        <article class="stat-card"><span>Commands to publish</span><strong id="unpublished-commands">—</strong><small>Parent agency already published</small></article>
+        <article class="stat-card"><span>Officers to publish</span><strong id="unpublished-officers">—</strong><small>Parent agency already published</small></article>
         <article class="stat-card published"><span>Published records</span><strong id="published-total">—</strong><small><span id="published-detail">Agencies · commands · officers</span></small></article>
       </section>
       <section class="workspace">
-        <div class="section-title"><div><p class="eyebrow">VERIFICATION WORKFLOW</p><h2>Review submissions</h2></div><button id="refresh" class="button button-outline">Refresh data</button></div>
-        <div class="tabs" role="tablist" aria-label="Submission type">
-          <button class="tab active" role="tab" aria-selected="true" data-queue="agencies">Agencies <span id="agency-count">0</span></button>
-          <button class="tab" role="tab" aria-selected="false" data-queue="commands">Commands <span id="command-count">0</span></button>
-          <button class="tab" role="tab" aria-selected="false" data-queue="officers">Officers <span id="officer-count">0</span></button>
+        <div class="section-title"><div><p id="queue-eyebrow" class="eyebrow">VERIFICATION WORKFLOW</p><h2 id="queue-heading">Review submissions</h2></div><button id="refresh" class="button button-outline">Refresh data</button></div>
+        <div class="tabs" role="tablist" aria-label="Verification queues">
+          <button class="tab active" role="tab" aria-selected="true" data-queue="agencies">Review agencies <span id="agency-count">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-queue="commands">Review commands <span id="command-count">0</span></button>
+          <button class="tab" role="tab" aria-selected="false" data-queue="officers">Review officers <span id="officer-count">0</span></button>
+          <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="agencies-publish">Publish agencies <span id="agency-publish-count">0</span></button>
+          <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="commands-publish">Publish commands <span id="command-publish-count">0</span></button>
+          <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="officers-publish">Publish officers <span id="officer-publish-count">0</span></button>
         </div>
         <div id="queue-status" class="queue-status" role="status" aria-live="polite">Loading submissions…</div>
         <div id="queue-list" class="queue-list"></div>
       </section>
-      <aside class="workflow-note"><b>Verification is not publication.</b> Approval marks a record as verified but keeps it unpublished. Publication remains a separate, authorised action. The API currently has publish endpoints but does not yet expose a verified-unpublished queue for this screen.</aside>
+      <aside class="workflow-note"><b>Two separate decisions protect the directory.</b> Verifiers approve or reject evidence independently. Only platform administrators and directory managers can publish verified records. Commands and officers become eligible only after their parent agency is published. Every publication action is recorded in the audit log.</aside>
     </section>
     <footer><span>ID-X · Public accountability</span><span>Administrator activity is subject to audit.</span></footer>
   </main>
