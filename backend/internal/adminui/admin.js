@@ -29,7 +29,7 @@ function csrfToken() {
 async function api(path, options = {}) {
   const headers = new Headers(options.headers || {});
   if (options.body) headers.set("Content-Type", "application/json");
-  if (options.method && options.method !== "GET") {
+  if (options.method && options.method !== "GET" && path !== "/api/v1/admin/login") {
     const token = csrfToken();
     if (!token) throw new Error("Your security token is missing. Sign in again.");
     headers.set("X-ID-X-CSRF-Token", token);
