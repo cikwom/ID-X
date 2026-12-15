@@ -160,14 +160,14 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).
 - [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
 - [x] Add role-protected aggregate dashboard summary API.
-- [ ] Build the browser-based administrator dashboard UI.
+- [x] Build and serve the same-origin browser-based administrator dashboard UI with secure login, role-aware review queues, summary counts, and audited approve/reject actions.
 - [ ] Import reviewed Nigeria state/LGA reference data.
 
-The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending and published counts; the browser-based admin interface and reviewed Nigeria state/LGA import are still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues. Verified-but-unpublished queue endpoints and in-dashboard publication controls remain a follow-up; the reviewed Nigeria state/LGA import is still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Build the browser-based administrator dashboard on the role-protected APIs.
+1. Add verified-but-unpublished queue endpoints and separate publication controls to the administrator dashboard.
 2. Import reviewed Nigeria state/LGA reference data and build directory search.
 3. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
 4. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
