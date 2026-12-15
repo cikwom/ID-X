@@ -5,10 +5,12 @@ on:
     branches: [main]
     paths:
       - "backend/**"
+      - "database/migrations/**"
       - ".github/workflows/backend.yml"
   pull_request:
     paths:
       - "backend/**"
+      - "database/migrations/**"
       - ".github/workflows/backend.yml"
 
 permissions:
@@ -18,6 +20,22 @@ jobs:
   go:
     name: Go test and vet
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: id_x
+          POSTGRES_PASSWORD: id_x_test_password
+          POSTGRES_DB: id_x_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U id_x -d id_x_test"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+    env:
+      ID_X_TEST_DATABASE_URL: postgres://id_x:id_x_test_password@localhost:5432/id_x_test?sslmode=disable
     defaults:
       run:
         working-directory: backend
@@ -31,7 +49,7 @@ jobs:
           cache: false
       - name: Resolve and record module checksums
         run: go mod tidy
-      - name: Run tests
-        run: go test ./...
+      - name: Run unit and PostgreSQL integration tests
+        run: go test -v ./...
       - name: Run vet
         run: go vet ./...
