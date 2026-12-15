@@ -62,6 +62,9 @@ func TestCommandAndOfficerAdminRoutesRequireAuthentication(t *testing.T) {
 		{http.MethodPost, "/api/v1/admin/officers"},
 		{http.MethodGet, "/api/v1/admin/officers/review-queue"},
 		{http.MethodGet, "/api/v1/admin/dashboard/summary"},
+		{http.MethodGet, "/api/v1/admin/agencies/publication-queue"},
+		{http.MethodGet, "/api/v1/admin/commands/publication-queue"},
+		{http.MethodGet, "/api/v1/admin/officers/publication-queue"},
 		{http.MethodPost, "/api/v1/admin/officers/00000000-0000-0000-0000-000000000001/review"},
 		{http.MethodPost, "/api/v1/admin/officers/00000000-0000-0000-0000-000000000001/publish"},
 	}
