@@ -58,8 +58,9 @@ type agencyResponse struct {
 func (s *Server) listAgencies(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT id::text, code, name, acronym
-		FROM agencies
-		WHERE is_enabled = TRUE AND verification_status = 'verified'
+		FROM agencies a
+		JOIN directory_sources src ON src.id = a.source_id AND src.review_status = 'approved'
+		WHERE a.is_enabled = TRUE AND a.verification_status = 'verified'
 		ORDER BY name
 	`)
 	if err != nil {
@@ -107,6 +108,8 @@ func (s *Server) listCommands(w http.ResponseWriter, r *http.Request) {
 		SELECT c.id::text, c.name, c.command_type, j.name, c.public_contact_url, c.public_phone
 		FROM agency_commands c
 		JOIN agencies a ON a.id = c.agency_id
+		JOIN directory_sources src ON src.id = c.source_id AND src.review_status = 'approved'
+		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
 		LEFT JOIN jurisdictions j ON j.id = c.jurisdiction_id
 		WHERE c.agency_id::text = $1
 		  AND c.is_enabled = TRUE AND c.verification_status = 'verified'
@@ -162,6 +165,8 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 		       c.name, j.name, o.verification_status
 		FROM officers o
 		JOIN agencies a ON a.id = o.agency_id
+		JOIN directory_sources officer_src ON officer_src.id = o.source_id AND officer_src.review_status = 'approved'
+		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
 		LEFT JOIN agency_commands c ON c.id = o.command_id
 		LEFT JOIN jurisdictions j ON j.id = o.jurisdiction_id
 		WHERE o.public_listing_enabled = TRUE
