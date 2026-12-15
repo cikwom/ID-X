@@ -159,7 +159,7 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [ ] Import reviewed Nigeria state/LGA reference data.
 - [ ] Build the public directory search and administrative verification workflow.
 
-The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. It has not yet been applied to a database, and no live officer or command records have been added. The read-only Go API scaffold and local instructions are in `backend/`; GitHub Actions now runs Go tests and vet on backend changes. No local or live database tests have been run yet.
+The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. A Go migration runner now applies numbered migrations transactionally, records SHA-256 checksums, rejects edits to applied migrations, and serializes concurrent runs with a PostgreSQL advisory lock. GitHub Actions provisions a disposable PostgreSQL 16 service and runs migration integration tests alongside Go unit tests and vet. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
