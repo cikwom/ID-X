@@ -63,6 +63,9 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	mux.Handle("GET /api/v1/admin/officers/review-queue", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.officerReviewQueue)))
 	mux.Handle("POST /api/v1/admin/officers/{officerID}/review", s.withRoles([]string{"platform_admin", "verifier"}, http.HandlerFunc(s.reviewOfficer)))
 	mux.Handle("POST /api/v1/admin/officers/{officerID}/publish", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.publishOfficer)))
+	mux.Handle("GET /api/v1/admin/agencies/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.agencyPublicationQueue)))
+	mux.Handle("GET /api/v1/admin/commands/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.commandPublicationQueue)))
+	mux.Handle("GET /api/v1/admin/officers/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.officerPublicationQueue)))
 	mux.Handle("GET /api/v1/admin/dashboard/summary", s.withRoles([]string{"platform_admin", "directory_manager", "verifier", "auditor"}, http.HandlerFunc(s.dashboardSummary)))
 	return securityHeaders(mux)
 }
