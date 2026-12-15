@@ -57,11 +57,11 @@ type agencyResponse struct {
 
 func (s *Server) listAgencies(w http.ResponseWriter, r *http.Request) {
 	rows, err := s.db.QueryContext(r.Context(), `
-		SELECT id::text, code, name, acronym
+		SELECT a.id::text, a.code, a.name, a.acronym
 		FROM agencies a
 		JOIN directory_sources src ON src.id = a.source_id AND src.review_status = 'approved'
 		WHERE a.is_enabled = TRUE AND a.verification_status = 'verified'
-		ORDER BY name
+		ORDER BY a.name
 	`)
 	if err != nil {
 		s.logger.Error("directory agency query failed", "error", err)
