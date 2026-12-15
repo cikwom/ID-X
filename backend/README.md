@@ -60,15 +60,16 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /api/v1/admin/commands/review-queue` and `GET /api/v1/admin/officers/review-queue` — verifiers inspect pending records.
 - `POST /api/v1/admin/commands/{commandID}/review` and `POST /api/v1/admin/officers/{officerID}/review` — independent verification decisions.
 - `POST /api/v1/admin/commands/{commandID}/publish` and `POST /api/v1/admin/officers/{officerID}/publish` — publish verified records after agency publication.
-- `GET /api/v1/admin/dashboard/summary` — role-protected aggregate counts for pending and published records.
+- `GET /api/v1/admin/agencies/publication-queue`, `GET /api/v1/admin/commands/publication-queue`, and `GET /api/v1/admin/officers/publication-queue` — platform administrators and directory managers list verified, source-approved records awaiting publication; commands and officers are eligible only after their parent agency is published.
+- `GET /api/v1/admin/dashboard/summary` — role-protected aggregate counts for pending, verified-but-unpublished, and published records.
 
 Directory responses deliberately omit service numbers, internal notes, evidence and other restricted fields. Empty directory results are expected until authoritative sources have been reviewed and records have been explicitly enabled.
 
 ## Administrator workspace
 
-The Go API serves the administrator interface at `/admin` from embedded assets on the same origin as the API. It uses the existing administrator session cookies, reads the CSRF cookie only to send the required request header, and never stores passwords or session tokens in browser storage. The dashboard shows aggregate counts and role-aware agency, command, and officer review queues. Approve/reject actions are confirmed and audited by the existing API. It does not provide public administrator registration.
+The Go API serves the administrator interface at `/admin` from embedded assets on the same origin as the API. It uses the existing administrator session cookies, reads the CSRF cookie only to send the required request header, and never stores passwords or session tokens in browser storage. The dashboard shows aggregate counts, role-aware agency/command/officer review queues, and separate publication queues. Approve/reject actions are available to verifiers and platform administrators; publish actions are available only to directory managers and platform administrators. Each action is confirmed in the browser and recorded by the existing transactional audit API. It does not provide public administrator registration.
 
-The current API does not yet expose verified-but-unpublished queue endpoints, so publication is intentionally not offered in the UI; verification and publication remain separate operations. Serve the page from the API origin (the included Go server does this at `/admin`) so the strict same-origin cookie policy is preserved.
+Publication queues include only verified records whose supporting source has been approved. Commands and officers are withheld until their parent agency is already published. Publishing a record is separate from verification, and all publish endpoints re-check eligibility in the database before changing public visibility. Serve the page from the API origin (the included Go server does this at `/admin`) so the strict same-origin cookie policy is preserved.
 
 ## Administrator access foundation
 
