@@ -58,13 +58,26 @@ Directory responses deliberately omit service numbers, internal notes, evidence 
 
 Migration `0002_admin_access_foundation.sql` adds administrator accounts, opaque session-token digests, and append-only audit-event storage. It deliberately creates **no default administrator** and exposes no public sign-up route.
 
-The initial role vocabulary is `platform_admin`, `directory_manager`, `verifier`, and `auditor`. These role labels are data constraints only: server-side permission checks, secure login/session handling, controlled first-admin provisioning, CSRF protection, rate limiting, and audited administration routes have **not yet been implemented**. Do not treat the database schema as a working authentication system.
+The initial role vocabulary is `platform_admin`, `directory_manager`, `verifier`, and `auditor`. The API now provides administrator login, logout, session lookup, Argon2id password verification, opaque random sessions (only SHA-256 token digests are stored), strict SameSite cookies, Origin checks, CSRF double-submit validation backed by the stored CSRF digest, database-backed failed-login lockout, and a reusable deny-by-default role middleware. Audit inserts are part of the login transaction.
 
-See [the administrator access design](../docs/admin-access-design.md) for the permission model and security requirements.
+There is no public administrator sign-up. After applying migrations to a dedicated development database, provision the first administrator exactly once from the backend directory:
+
+```powershell
+$env:ADMIN_EMAIL="admin@example.org"
+$env:ADMIN_PASSWORD="use-a-long-unique-password"
+go run ./cmd/admin-bootstrap
+go run ./cmd/api
+```
+
+Set `APP_ORIGIN` to the exact browser origin (for example `https://id-x.example.org`). Secure cookies are enabled by default. For local HTTP-only development, explicitly set `AUTH_COOKIE_SECURE=false`; never do this in production. The bootstrap command refuses to run if any administrator already exists and writes an audit event.
+
+Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin.
+
+See [the administrator access design](../docs/admin-access-design.md) for the permission model and remaining security requirements.
 
 ## Current limitations
 
 - Public directory endpoints are read-only; there are no administration or verification write routes.
-- Administrator schema exists, but authentication, role enforcement, session handling, rate limiting, CORS policy and audit-event application integration are not implemented.
+- Administrator login/session endpoints and first-admin CLI provisioning are implemented. Directory write routes, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
 - The API does not accept or process complaints.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.

@@ -10,6 +10,7 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/cikwom/id-x/backend/internal/adminauth"
 	"github.com/cikwom/id-x/backend/internal/config"
 	"github.com/cikwom/id-x/backend/internal/httpapi"
 	"github.com/cikwom/id-x/backend/internal/store"
@@ -30,9 +31,13 @@ func main() {
 	}
 	defer db.Close()
 
+	root := http.NewServeMux()
+	root.Handle("/api/v1/admin/", adminauth.New(db, logger))
+	root.Handle("/", httpapi.New(db, logger))
+
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
-		Handler:           httpapi.New(db, logger),
+		Handler:           root,
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       15 * time.Second,
 		WriteTimeout:      15 * time.Second,
