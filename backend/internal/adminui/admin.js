@@ -54,6 +54,7 @@ function showLogin() {
 }
 function showDashboard(user) {
   currentRole = user.role;
+  queueList.replaceChildren();
   loginView.hidden = true;
   dashboardView.hidden = false;
   identity.textContent = user.email;
