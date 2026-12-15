@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/cikwom/id-x/backend/internal/adminauth"
+	"github.com/cikwom/id-x/backend/internal/adminui"
 	"github.com/cikwom/id-x/backend/internal/config"
 	"github.com/cikwom/id-x/backend/internal/httpapi"
 	"github.com/cikwom/id-x/backend/internal/store"
@@ -33,6 +34,10 @@ func main() {
 
 	root := http.NewServeMux()
 	root.Handle("/api/v1/admin/", adminauth.New(db, logger))
+	adminUI := adminui.New()
+	root.Handle("/admin", adminUI)
+	root.Handle("/admin.css", adminUI)
+	root.Handle("/admin.js", adminUI)
 	root.Handle("/", httpapi.New(db, logger))
 
 	server := &http.Server{
