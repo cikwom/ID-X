@@ -38,6 +38,7 @@ CREATE TABLE jurisdictions (
     verified_at TIMESTAMPTZ,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (parent_id, name),
+    CHECK (verification_status <> 'verified' OR (source_id IS NOT NULL AND verified_at IS NOT NULL)),
     CHECK (
         (jurisdiction_type = 'country' AND parent_id IS NULL) OR
         (jurisdiction_type IN ('state', 'lga') AND parent_id IS NOT NULL)
@@ -57,7 +58,8 @@ CREATE TABLE agencies (
     is_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    CHECK (is_enabled = FALSE OR verification_status = 'verified')
+    CHECK (is_enabled = FALSE OR verification_status = 'verified'),
+    CHECK (verification_status <> 'verified' OR (source_id IS NOT NULL AND verified_at IS NOT NULL))
 );
 
 CREATE TABLE agency_commands (
@@ -78,13 +80,15 @@ CREATE TABLE agency_commands (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     CHECK (is_enabled = FALSE OR verification_status = 'verified'),
+    CHECK (verification_status <> 'verified' OR (source_id IS NOT NULL AND verified_at IS NOT NULL)),
+    UNIQUE (id, agency_id),
     CHECK (public_contact_url IS NULL OR public_contact_url ~ '^https?://')
 );
 
 CREATE TABLE officers (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     agency_id UUID NOT NULL REFERENCES agencies(id) ON DELETE RESTRICT,
-    command_id UUID REFERENCES agency_commands(id) ON DELETE RESTRICT,
+    command_id UUID,
     jurisdiction_id UUID REFERENCES jurisdictions(id) ON DELETE RESTRICT,
     full_name TEXT NOT NULL,
     official_rank_or_title TEXT,
@@ -96,6 +100,7 @@ CREATE TABLE officers (
     public_listing_enabled BOOLEAN NOT NULL DEFAULT FALSE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     updated_at TIMESTAMPTZ NOT NULL DEFAULT now(),
+    FOREIGN KEY (command_id, agency_id) REFERENCES agency_commands(id, agency_id) ON DELETE RESTRICT,
     CHECK (
         public_listing_enabled = FALSE OR
         (verification_status = 'verified' AND source_id IS NOT NULL AND verified_at IS NOT NULL)
@@ -116,7 +121,7 @@ CREATE TABLE officer_identifiers (
         CHECK (visibility IN ('restricted', 'public')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
     UNIQUE (officer_id, identifier_type),
-    UNIQUE (identifier_type, lookup_hash)
+    UNIQUE (officer_id, identifier_type)
 );
 
 CREATE TABLE officer_verification_reviews (
@@ -139,6 +144,7 @@ CREATE TABLE officer_source_links (
 );
 
 CREATE INDEX idx_jurisdictions_parent ON jurisdictions(parent_id);
+CREATE UNIQUE INDEX idx_jurisdictions_root_name ON jurisdictions(name) WHERE parent_id IS NULL;
 CREATE INDEX idx_commands_agency_jurisdiction ON agency_commands(agency_id, jurisdiction_id);
 CREATE INDEX idx_officers_directory_search ON officers(agency_id, jurisdiction_id, verification_status);
 CREATE INDEX idx_officers_command ON officers(command_id);
