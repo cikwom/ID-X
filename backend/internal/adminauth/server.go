@@ -102,7 +102,14 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if errors.Is(err, sql.ErrNoRows) {
 		// Spend comparable password-hash work for unknown accounts without revealing account existence.
 		dummyPasswordWork(input.Password)
-		_ = tx.Commit()
+		if err := s.audit(r, tx, "", "admin.login", "admin_user", "", "denied"); err != nil {
+			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+			return
+		}
+		if err := tx.Commit(); err != nil {
+			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+			return
+		}
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
 	}
@@ -121,7 +128,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 			return
 		}
-		s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "denied")
+		if err := s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "denied"); err != nil {
+			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+			return
+		}
 		if err := tx.Commit(); err != nil {
 			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 			return
@@ -157,7 +167,10 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 		return
 	}
-	s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "success")
+	if err := s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "success"); err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
 	if err := tx.Commit(); err != nil {
 		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 		return
@@ -249,14 +262,15 @@ func (s *Server) clearCookies(w http.ResponseWriter) {
 	}
 }
 
-func (s *Server) audit(r *http.Request, tx *sql.Tx, actor, action, resourceType, resourceID, outcome string) {
+func (s *Server) audit(r *http.Request, tx *sql.Tx, actor, action, resourceType, resourceID, outcome string) error {
 	_, err := tx.ExecContext(r.Context(), `
 		INSERT INTO admin_audit_events (actor_admin_id, action, resource_type, resource_id, outcome, metadata)
-		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $5, '{}'::jsonb)
+		VALUES (NULLIF($1, '')::uuid, $2, $3, NULLIF($4, ''), $5, '{}'::jsonb)
 	`, actor, action, resourceType, resourceID, outcome)
 	if err != nil {
 		s.logger.Error("administrator audit insert failed", "error", err)
 	}
+	return err
 }
 
 func randomToken(size int) (string, error) {
@@ -265,15 +279,4 @@ func randomToken(size int) (string, error) {
 		return "", fmt.Errorf("generate token: %w", err)
 	}
 	return base64.RawURLEncoding.EncodeToString(b), nil
-}
-
-func requireRoles(next http.Handler, roles ...string) http.Handler {
-	allowed := make(map[string]struct{}, len(roles))
-	for _, role := range roles {
-		allowed[role] = struct{}{}
-	}
-	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		// The route handler must be wrapped by Server.RequireRole for a live database-backed identity.
-		writeError(w, http.StatusUnauthorized, "authentication_required")
-	})
 }
