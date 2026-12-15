@@ -59,6 +59,9 @@ function showLogin() {
 function showDashboard(user) {
   currentRole = user.role;
   queueList.replaceChildren();
+  const canSubmit = ["platform_admin", "directory_manager"].includes(currentRole);
+  document.querySelector("#submit-workspace").hidden = !canSubmit;
+  if (canSubmit) loadSubmissionAgencies();
   loginView.hidden = true;
   dashboardView.hidden = false;
   identity.textContent = user.email;
@@ -197,6 +200,97 @@ async function publishItem(name, id, button) {
     button.disabled = false;
   }
 }
+
+async function loadSubmissionAgencies() {
+  const selects = [document.querySelector("#command-agency-id"), document.querySelector("#officer-agency-id")];
+  try {
+    const agencies = await api("/api/v1/agencies");
+    for (const select of selects) {
+      select.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = agencies.length ? "Choose a published agency" : "No published agencies available yet";
+      select.append(placeholder);
+      for (const agency of agencies) {
+        const option = document.createElement("option");
+        option.value = agency.id;
+        option.textContent = agency.acronym ? `${agency.name} (${agency.acronym})` : agency.name;
+        select.append(option);
+      }
+      select.disabled = agencies.length === 0;
+    }
+  } catch (error) {
+    for (const select of selects) {
+      select.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = error.message;
+      select.append(option);
+      select.disabled = true;
+    }
+  }
+}
+async function loadPublishedCommands(agencyId) {
+  const select = document.querySelector("#officer-command-id");
+  select.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = "No command selected";
+  select.append(placeholder);
+  if (!agencyId) return;
+  try {
+    const commands = await api(`/api/v1/agencies/${encodeURIComponent(agencyId)}/commands`);
+    for (const command of commands) {
+      const option = document.createElement("option");
+      option.value = command.id;
+      option.textContent = command.name;
+      select.append(option);
+    }
+  } catch (error) {
+    select.options[0].textContent = error.message;
+  }
+}
+function bindSubmissionForm(formId, endpoint, statusId, successMessage) {
+  const form = document.getElementById(formId);
+  const status = document.getElementById(statusId);
+  form.addEventListener("submit", async event => {
+    event.preventDefault();
+    status.classList.remove("error");
+    status.textContent = "Submitting for review…";
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const sourceField = form.querySelector('[name="source_id"]');
+    const sourceValue = sourceField?.value || "";
+    try {
+      const payload = Object.fromEntries(new FormData(form).entries());
+      const result = await api(endpoint, { method: "POST", body: JSON.stringify(payload) });
+      const id = result?.id || result?.agency_id || "";
+      status.textContent = id ? `${successMessage} Record ID: ${id}` : successMessage;
+      if (formId === "source-form" && id) {
+        status.textContent = `${successMessage} Source ID: ${id}`;
+        for (const selector of ["#agency-source-id", "#command-source-id", "#officer-source-id"]) document.querySelector(selector).value = id;
+      }
+      form.reset();
+      if (sourceField) sourceField.value = sourceValue;
+      await loadSummary();
+    } catch (error) {
+      status.textContent = error.message;
+      status.classList.add("error");
+    } finally {
+      button.disabled = false;
+    }
+  });
+}
+document.querySelector("#agency-form [name=code]").addEventListener("input", event => {
+  event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "");
+});
+document.querySelector("#officer-agency-id").addEventListener("change", event => {
+  loadPublishedCommands(event.target.value);
+});
+bindSubmissionForm("source-form", "/api/v1/admin/sources", "source-form-status", "Source created and awaiting independent review.");
+bindSubmissionForm("agency-form", "/api/v1/admin/agencies", "agency-form-status", "Agency submitted as unverified and unpublished.");
+bindSubmissionForm("command-form", "/api/v1/admin/commands", "command-form-status", "Command submitted as unverified and unpublished.");
+bindSubmissionForm("officer-form", "/api/v1/admin/officers", "officer-form-status", "Officer submitted as unverified and unpublished.");
 loginForm.addEventListener("submit", async event => {
   event.preventDefault();
   loginError.hidden = true;

@@ -46,6 +46,57 @@
         <article class="stat-card"><span>Officers to publish</span><strong id="unpublished-officers">—</strong><small>Parent agency already published</small></article>
         <article class="stat-card published"><span>Published records</span><strong id="published-total">—</strong><small><span id="published-detail">Agencies · commands · officers</span></small></article>
       </section>
+      <section id="submit-workspace" class="submit-workspace" hidden>
+        <div class="section-title"><div><p class="eyebrow">DIRECTORY INTAKE</p><h2>Submit a new record</h2><p class="muted">Directory managers can add records for independent review. New records are never published automatically.</p></div></div>
+        <div class="form-grid">
+          <form id="source-form" class="submit-card">
+            <p class="eyebrow">STEP 1 · EVIDENCE</p><h3>Add supporting source</h3>
+            <label>Source type<select name="source_type" required><option value="official_website">Official website</option><option value="official_publication">Official publication</option><option value="official_response">Official response</option><option value="legislation">Legislation</option><option value="other">Other</option></select></label>
+            <label>Source title<input name="title" required maxlength="240" placeholder="e.g. Official agency directory"></label>
+            <label>Source URL<input name="source_url" type="url" maxlength="2048" placeholder="https://..."></label>
+            <label>Issuing body<input name="issuing_body" maxlength="200" placeholder="Agency or institution"></label>
+            <label>Publication date<input name="publication_date" type="date"></label>
+            <button class="button button-primary" type="submit">Create source</button>
+            <p id="source-form-status" class="form-status" role="status" aria-live="polite"></p>
+          </form>
+          <form id="agency-form" class="submit-card">
+            <p class="eyebrow">STEP 2 · AGENCY</p><h3>Submit an agency</h3>
+            <label>Agency code<input name="code" required minlength="2" maxlength="32" pattern="[A-Z0-9_]+" placeholder="e.g. NPF"></label>
+            <label>Official agency name<input name="name" required maxlength="200"></label>
+            <label>Acronym<input name="acronym" maxlength="40"></label>
+            <label>Description<textarea name="description" maxlength="2000" rows="3"></textarea></label>
+            <label>Supporting source ID<input id="agency-source-id" name="source_id" required placeholder="Create a source above first"></label>
+            <button class="button button-primary" type="submit">Submit agency for review</button>
+            <p id="agency-form-status" class="form-status" role="status" aria-live="polite"></p>
+          </form>
+          <form id="command-form" class="submit-card">
+            <p class="eyebrow">STEP 3 · COMMAND</p><h3>Submit a command or unit</h3>
+            <label>Published parent agency<select id="command-agency-id" name="agency_id" required><option value="">Loading published agencies…</option></select></label>
+            <label>Command name<input name="name" required maxlength="200"></label>
+            <label>Command type<select name="command_type" required><option value="headquarters">Headquarters</option><option value="state">State command</option><option value="area">Area command</option><option value="sector">Sector</option><option value="unit">Unit</option><option value="other">Other</option></select></label>
+            <label>Supporting source ID<input id="command-source-id" name="source_id" required placeholder="Create a source above first"></label>
+            <label>Parent command ID (optional)<input name="parent_command_id"></label>
+            <label>Jurisdiction ID (optional)<input name="jurisdiction_id"></label>
+            <label>Public contact URL (optional)<input name="public_contact_url" type="url" maxlength="2048"></label>
+            <label>Public phone (optional)<input name="public_phone" maxlength="40"></label>
+            <button class="button button-primary" type="submit">Submit command for review</button>
+            <p id="command-form-status" class="form-status" role="status" aria-live="polite"></p>
+          </form>
+          <form id="officer-form" class="submit-card">
+            <p class="eyebrow">STEP 4 · OFFICER</p><h3>Submit an officer record</h3>
+            <label>Published parent agency<select id="officer-agency-id" name="agency_id" required><option value="">Loading published agencies…</option></select></label>
+            <label>Published command (optional)<select id="officer-command-id" name="command_id"><option value="">No command selected</option></select></label>
+            <label>Officer's full official name<input name="full_name" required maxlength="200"></label>
+            <label>Official rank or title<input name="official_rank_or_title" maxlength="100"></label>
+            <label>Public role description<textarea name="public_role_description" maxlength="1000" rows="3"></textarea></label>
+            <label>Supporting source ID<input id="officer-source-id" name="source_id" required placeholder="Create a source above first"></label>
+            <label>Jurisdiction ID (optional)<input name="jurisdiction_id"></label>
+            <button class="button button-primary" type="submit">Submit officer for review</button>
+            <p id="officer-form-status" class="form-status" role="status" aria-live="polite"></p>
+          </form>
+        </div>
+        <p class="workflow-note"><b>Important:</b> sources and records enter the independent review process as pending or unverified. Commands and officers can only be submitted under an already verified agency. Do not publish a record until its evidence and identity have been checked.</p>
+      </section>
       <section class="workspace">
         <div class="section-title"><div><p id="queue-eyebrow" class="eyebrow">VERIFICATION WORKFLOW</p><h2 id="queue-heading">Review submissions</h2></div><button id="refresh" class="button button-outline">Refresh data</button></div>
         <div class="tabs" role="tablist" aria-label="Verification queues">
