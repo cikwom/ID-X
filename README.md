@@ -153,22 +153,22 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Draft PostgreSQL directory schema for agencies, commands, jurisdictions, officers, source records, official identifiers, and verification history.
 - [x] Define fail-closed defaults: new agencies and commands are disabled and unverified; officer records are unverified and not publicly listed.
 - [x] Document source review, verification, privacy, and application-layer security requirements.
-- [ ] Choose and scaffold the backend runtime and migration runner.
+- [x] Choose Go for the API runtime and scaffold the PostgreSQL-connected HTTP service.
 - [ ] Add authentication and role permissions for directory administrators and verifiers.
-- [ ] Implement directory APIs and safe public response projections.
+- [x] Add read-only agency, command and officer directory endpoints that require enabled records and approved sources.
 - [ ] Import reviewed Nigeria state/LGA reference data.
 - [ ] Build the public directory search and administrative verification workflow.
 
-The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. It has not yet been applied to a database, and no live officer or command records have been added.
+The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. It has not yet been applied to a database, and no live officer or command records have been added. The read-only Go API scaffold and local instructions are in `backend/`; GitHub Actions now runs Go tests and vet on backend changes. No local or live database tests have been run yet.
 
 ## Next implementation sequence
 
-1. Scaffold the backend and migration runner against the directory schema.
+1. Add a migration runner and automated database integration tests.
 2. Add role-based authentication and audited directory administration.
-3. Implement agency, command, jurisdiction, and officer APIs with safe public projections.
-4. Add reviewed Nigeria state/LGA reference data and build directory search.
+3. Add reviewed Nigeria state/LGA reference data and build directory search.
+4. Build the directory administration and verification workflow.
 5. Continue the citizen protection and secure complaint-management stages.
-6. Add automated unit, integration, accessibility, and security checks before any live use.
+6. Add accessibility and security checks before any live use.
 7. Add authorised agency case handling only after access controls and audit requirements are designed.
 
 ## Development and contribution

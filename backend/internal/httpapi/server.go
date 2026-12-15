@@ -1,0 +1,214 @@
+package httpapi
+
+import (
+	"database/sql"
+	"encoding/json"
+	"log/slog"
+	"net/http"
+	"strings"
+)
+
+type Server struct {
+	db     *sql.DB
+	logger *slog.Logger
+}
+
+func New(db *sql.DB, logger *slog.Logger) http.Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	s := &Server{db: db, logger: logger}
+	mux := http.NewServeMux()
+	mux.HandleFunc("GET /healthz", s.health)
+	mux.HandleFunc("GET /readyz", s.ready)
+	mux.HandleFunc("GET /api/v1/agencies", s.listAgencies)
+	mux.HandleFunc("GET /api/v1/agencies/{agencyID}/commands", s.listCommands)
+	mux.HandleFunc("GET /api/v1/officers", s.listOfficers)
+	return securityHeaders(mux)
+}
+
+func securityHeaders(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		next.ServeHTTP(w, r)
+	})
+}
+
+func (s *Server) health(w http.ResponseWriter, _ *http.Request) {
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ok"})
+}
+
+func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
+	if err := s.db.PingContext(r.Context()); err != nil {
+		writeError(w, http.StatusServiceUnavailable, "database_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+}
+
+type agencyResponse struct {
+	ID      string  `json:"id"`
+	Code    string  `json:"code"`
+	Name    string  `json:"name"`
+	Acronym *string `json:"acronym"`
+}
+
+func (s *Server) listAgencies(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT a.id::text, a.code, a.name, a.acronym
+		FROM agencies a
+		JOIN directory_sources src ON src.id = a.source_id AND src.review_status = 'approved'
+		WHERE a.is_enabled = TRUE AND a.verification_status = 'verified'
+		ORDER BY a.name
+	`)
+	if err != nil {
+		s.logger.Error("directory agency query failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]agencyResponse, 0)
+	for rows.Next() {
+		var item agencyResponse
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name, &item.Acronym); err != nil {
+			s.logger.Error("directory agency scan failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "directory_unavailable")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("directory agency rows failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items})
+}
+
+type commandResponse struct {
+	ID             string  `json:"id"`
+	Name           string  `json:"name"`
+	Type           string  `json:"type"`
+	Jurisdiction   *string `json:"jurisdiction"`
+	PublicContact  *string `json:"public_contact_url"`
+	PublicPhone    *string `json:"public_phone"`
+}
+
+func (s *Server) listCommands(w http.ResponseWriter, r *http.Request) {
+	agencyID := strings.TrimSpace(r.PathValue("agencyID"))
+	if agencyID == "" {
+		writeError(w, http.StatusBadRequest, "invalid_agency_id")
+		return
+	}
+
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT c.id::text, c.name, c.command_type, j.name, c.public_contact_url, c.public_phone
+		FROM agency_commands c
+		JOIN agencies a ON a.id = c.agency_id
+		JOIN directory_sources src ON src.id = c.source_id AND src.review_status = 'approved'
+		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
+		LEFT JOIN jurisdictions j ON j.id = c.jurisdiction_id
+		WHERE c.agency_id::text = $1
+		  AND c.is_enabled = TRUE AND c.verification_status = 'verified'
+		  AND a.is_enabled = TRUE AND a.verification_status = 'verified'
+		ORDER BY c.name
+	`, agencyID)
+	if err != nil {
+		s.logger.Error("directory command query failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]commandResponse, 0)
+	for rows.Next() {
+		var item commandResponse
+		if err := rows.Scan(&item.ID, &item.Name, &item.Type, &item.Jurisdiction, &item.PublicContact, &item.PublicPhone); err != nil {
+			s.logger.Error("directory command scan failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "directory_unavailable")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("directory command rows failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items})
+}
+
+type officerResponse struct {
+	ID              string  `json:"id"`
+	Name            string  `json:"name"`
+	RankOrTitle     *string `json:"rank_or_title"`
+	Agency          string  `json:"agency"`
+	Command         *string `json:"command"`
+	Jurisdiction    *string `json:"jurisdiction"`
+	Verification    string  `json:"verification_status"`
+}
+
+func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
+	agencyID := strings.TrimSpace(r.URL.Query().Get("agency_id"))
+	jurisdictionID := strings.TrimSpace(r.URL.Query().Get("jurisdiction_id"))
+	query := strings.TrimSpace(r.URL.Query().Get("q"))
+	if len(query) > 100 {
+		writeError(w, http.StatusBadRequest, "search_query_too_long")
+		return
+	}
+
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT o.id::text, o.full_name, o.official_rank_or_title, a.name,
+		       c.name, j.name, o.verification_status
+		FROM officers o
+		JOIN agencies a ON a.id = o.agency_id
+		JOIN directory_sources officer_src ON officer_src.id = o.source_id AND officer_src.review_status = 'approved'
+		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
+		LEFT JOIN agency_commands c ON c.id = o.command_id
+		LEFT JOIN jurisdictions j ON j.id = o.jurisdiction_id
+		WHERE o.public_listing_enabled = TRUE
+		  AND o.verification_status = 'verified'
+		  AND a.is_enabled = TRUE AND a.verification_status = 'verified'
+		  AND ($1 = '' OR o.agency_id::text = $1)
+		  AND ($2 = '' OR o.jurisdiction_id::text = $2)
+		  AND ($3 = '' OR o.full_name ILIKE '%' || $3 || '%')
+		ORDER BY o.full_name
+		LIMIT 50
+	`, agencyID, jurisdictionID, query)
+	if err != nil {
+		s.logger.Error("directory officer query failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]officerResponse, 0)
+	for rows.Next() {
+		var item officerResponse
+		if err := rows.Scan(&item.ID, &item.Name, &item.RankOrTitle, &item.Agency, &item.Command, &item.Jurisdiction, &item.Verification); err != nil {
+			s.logger.Error("directory officer scan failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "directory_unavailable")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("directory officer rows failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "directory_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func writeJSON(w http.ResponseWriter, status int, value any) {
+	w.Header().Set("Content-Type", "application/json; charset=utf-8")
+	w.WriteHeader(status)
+	_ = json.NewEncoder(w).Encode(value)
+}
+
+func writeError(w http.ResponseWriter, status int, code string) {
+	writeJSON(w, status, map[string]string{"error": code})
+}
