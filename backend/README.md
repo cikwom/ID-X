@@ -1,6 +1,6 @@
 # ID-X Go API
 
-This service is the first backend slice for the Stage 1 public directory. It is read-only: it does not create or edit directory records, accept complaints, upload evidence, or contact agencies.
+This service is the first backend slice for the Stage 1 public directory. It currently exposes read-only directory endpoints; it does not create or edit directory records, accept complaints, upload evidence, or contact agencies.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ go test ./...
 go vet ./...
 ```
 
-PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify the schema and fail-closed seed state. The test database must be disposable: the migration test expects a fresh database and creates project tables.
+PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables.
 
 GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit and integration tests on backend or migration changes.
 
@@ -54,9 +54,17 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 
 Directory responses deliberately omit service numbers, internal notes, evidence and other restricted fields. Empty directory results are expected until authoritative sources have been reviewed and records have been explicitly enabled.
 
+## Administrator access foundation
+
+Migration `0002_admin_access_foundation.sql` adds administrator accounts, opaque session-token digests, and append-only audit-event storage. It deliberately creates **no default administrator** and exposes no public sign-up route.
+
+The initial role vocabulary is `platform_admin`, `directory_manager`, `verifier`, and `auditor`. These role labels are data constraints only: server-side permission checks, secure login/session handling, controlled first-admin provisioning, CSRF protection, rate limiting, and audited administration routes have **not yet been implemented**. Do not treat the database schema as a working authentication system.
+
+See [the administrator access design](../docs/admin-access-design.md) for the permission model and security requirements.
+
 ## Current limitations
 
-- Read-only endpoints only; there are no administration or verification write routes.
-- Authentication, role-based administration, rate limiting, CORS policy and audit-event persistence are not implemented yet.
+- Public directory endpoints are read-only; there are no administration or verification write routes.
+- Administrator schema exists, but authentication, role enforcement, session handling, rate limiting, CORS policy and audit-event application integration are not implemented.
 - The API does not accept or process complaints.
-- Migration automation and disposable-database tests are implemented, but no user database has been migrated and no live deployment or live data testing has taken place.
+- CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.

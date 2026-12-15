@@ -98,8 +98,6 @@ The product direction is to support **both anonymous and confidential reporting*
 - **Fair abuse controls:** use proportionate rate limits, spam and duplicate review, evidence integrity, and restricted audit logs. A good-faith mistake, incomplete report, or unsubstantiated allegation is not automatically a deliberately false report. Any adverse action requires evidence and fair process.
 - **Legal review before launch:** qualified Nigerian privacy/legal review must define lawful basis, metadata, retention, disclosure thresholds, and oversight. Do not claim that police can simply track every anonymous reporter.
 
-These are product and governance requirements, not implemented security controls.
-
 ### Additional safeguards for reporter identity and abuse prevention
 
 - **Technical metadata transparency:** limited technical/security metadata (for example, abuse-prevention logs) may be processed. Before submission, explain exactly what is collected, why, how long it is retained, who can access it, and the circumstances in which it may be disclosed.
@@ -146,7 +144,7 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - Anonymous or confidential choice with conditional contact fields.
 - Client-side required-field validation and an explicit prototype-only review preview.
 
-**Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No authentication, database, secure storage, identity controls, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
+**Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
 
 ## Stage 1 implementation progress
 
@@ -154,22 +152,22 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Define fail-closed defaults: new agencies and commands are disabled and unverified; officer records are unverified and not publicly listed.
 - [x] Document source review, verification, privacy, and application-layer security requirements.
 - [x] Choose Go for the API runtime and scaffold the PostgreSQL-connected HTTP service.
-- [ ] Add authentication and role permissions for directory administrators and verifiers.
 - [x] Add read-only agency, command and officer directory endpoints that require enabled records and approved sources.
+- [x] Add transactional numbered migration runner, checksum ledger, advisory locking, and disposable PostgreSQL CI integration tests.
+- [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
+- [ ] Implement secure administrator login, session lifecycle, CSRF protection, role enforcement, and audited account provisioning.
 - [ ] Import reviewed Nigeria state/LGA reference data.
-- [ ] Build the public directory search and administrative verification workflow.
+- [ ] Build the directory administration and independent verification workflow.
 
-The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. A Go migration runner now applies numbered migrations transactionally, records SHA-256 checksums, rejects edits to applied migrations, and serializes concurrent runs with a PostgreSQL advisory lock. GitHub Actions provisions a disposable PostgreSQL 16 service and runs migration integration tests alongside Go unit tests and vet. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is only a persistence foundation. It is not a working login or authorization system. See `docs/admin-access-design.md` for role boundaries and the security requirements for the next implementation slice. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Add a migration runner and automated database integration tests.
-2. Add role-based authentication and audited directory administration.
+1. Implement secure administrator login, controlled first-admin provisioning, sessions, CSRF protection, and deny-by-default role middleware.
+2. Add audited directory administration and independent verification workflow.
 3. Add reviewed Nigeria state/LGA reference data and build directory search.
-4. Build the directory administration and verification workflow.
-5. Continue the citizen protection and secure complaint-management stages.
-6. Add accessibility and security checks before any live use.
-7. Add authorised agency case handling only after access controls and audit requirements are designed.
+4. Continue citizen protection and secure complaint management.
+5. Add accessibility and security checks before any live use.
 
 ## Development and contribution
 
