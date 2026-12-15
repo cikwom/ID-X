@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#123d2b">
+  <meta name="description" content="ID-X helps people document public enforcement encounters, even when an officer's identity is unavailable.">
+  <title>Report an encounter · ID-X</title>
+  <link rel="stylesheet" href="styles.css">
+  <script src="app.js" defer></script>
+</head>
+<body>
+  <header class="site-header">
+    <a class="brand" href="#" aria-label="ID-X home"><span class="brand-mark">ID</span><span>ID-X<small>PUBLIC ACCOUNTABILITY</small></span></a>
+    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#safety">Your safety</a><a class="nav-cta" href="#report">Report an encounter</a></nav>
+  </header>
+
+  <main>
+    <section class="hero">
+      <div class="hero-copy">
+        <p class="eyebrow"><span></span> CITIZEN REPORTING · NIGERIA</p>
+        <h1>You can report an encounter <em>without knowing the officer’s name.</em></h1>
+        <p class="hero-lede">No visible name tag? No service number? You can still document what happened. Share the details you safely remember and ID-X can help route the complaint to the relevant institution.</p>
+        <a class="primary-link" href="#report">Start a report <span aria-hidden="true">↗</span></a>
+        <p class="micro-note">You do not need to confront an officer or collect personal information to continue.</p>
+      </div>
+      <aside class="hero-panel" aria-label="Reporting principles">
+        <div class="panel-top"><span class="pulse"></span> YOUR REPORT, YOUR CHOICE</div>
+        <div class="panel-stat"><strong>01</strong><div><b>Report with or without ID</b><small>Officer identification is optional.</small></div></div>
+        <div class="panel-stat"><strong>02</strong><div><b>Choose your privacy level</b><small>Anonymous or confidential reporting.</small></div></div>
+        <div class="panel-stat"><strong>03</strong><div><b>Keep the process fair</b><small>An allegation is not a finding of guilt.</small></div></div>
+        <div class="flag-rule"><i></i><i></i><i></i></div>
+      </aside>
+    </section>
+
+    <section class="trust-strip" id="how-it-works">
+      <div><span>01 / DOCUMENT</span><b>Tell us what you remember</b></div>
+      <div><span>02 / ROUTE</span><b>Identify the relevant command</b></div>
+      <div><span>03 / ACCOUNT</span><b>Track acknowledgement and updates</b></div>
+    </section>
+
+    <section class="report-section" id="report">
+      <div class="section-heading"><div><p class="eyebrow">SECURE REPORTING FLOW · PREVIEW</p><h2>Report an officer or encounter</h2></div><span class="step-count">YOUR DETAILS · STEP 1 OF 3</span></div>
+      <div class="notice"><span aria-hidden="true">ⓘ</span><p><b>Identification is not required.</b> If the officer’s name or service number was hidden, refused, or unreadable, select “No”. You can submit the information you have.</p></div>
+
+      <form id="report-form">
+        <fieldset>
+          <legend><span>01</span> Could you identify the officer?</legend>
+          <p class="field-hint">Choose the option that best describes what you know.</p>
+          <div class="choice-grid">
+            <label class="choice"><input type="radio" name="identification" value="yes" required><span><b>Yes, I have details</b><small>Name or service number available.</small></span></label>
+            <label class="choice"><input type="radio" name="identification" value="no"><span><b>No, identification unavailable</b><small>Hidden, refused, missing or unreadable.</small></span></label>
+            <label class="choice"><input type="radio" name="identification" value="partial"><span><b>I have partial information</b><small>Some details, but not enough to identify them.</small></span></label>
+          </div>
+          <div class="conditional-fields" id="identity-fields" hidden>
+            <div class="field-grid">
+              <label>Officer name (if known)<input name="officerName" autocomplete="off" placeholder="Enter name, if available"></label>
+              <label>Service / identification number (if known)<input name="serviceNumber" autocomplete="off" placeholder="Enter number, if available"></label>
+            </div>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span>02</span> Which agency was involved?</legend>
+          <div class="field-grid">
+            <label>Agency <select name="agency" required><option value="">Select an agency</option><option>Nigeria Police Force</option><option>Federal Road Safety Corps (FRSC)</option><option>State Vehicle Inspection / VIO</option><option>Nigeria Security and Civil Defence Corps (NSCDC)</option><option>Nigeria Customs Service</option><option>Nigeria Immigration Service</option><option>Other public enforcement agency</option><option>Not sure</option></select></label>
+            <label>Other agency name (if applicable)<input name="otherAgency" placeholder="Enter agency name"></label>
+          </div>
+          <p class="field-hint route-hint" id="route-hint" aria-live="polite">The selected agency will help determine the appropriate command or oversight route. Official destinations must be verified before live referrals.</p>
+        </fieldset>
+
+        <fieldset>
+          <legend><span>03</span> Where did the encounter happen?</legend>
+          <div class="field-grid">
+            <label>Location type <select name="locationType" required><option value="">Select location type</option><option>Highway or road</option><option>Checkpoint</option><option>Station or agency office</option><option>Other public location</option></select></label>
+            <label>State <select name="state" required><option value="">Select state / FCT</option></select></label>
+            <label>Local Government Area (LGA)<input name="lga" required placeholder="Enter LGA"></label>
+            <label>Nearest landmark<input name="landmark" required placeholder="e.g. Near the main market"></label>
+            <label class="full">Road, checkpoint, station or office name (if known)<input name="specificLocation" placeholder="Add a road or checkpoint name, if known"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span>04</span> When did it happen?</legend>
+          <div class="field-grid">
+            <label>Date of encounter<input name="date" type="date" required></label>
+            <label>Approximate time<input name="time" type="time"></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span>05</span> What can you tell us about the encounter?</legend>
+          <div class="field-grid">
+            <label>Officer description (optional)<textarea name="officerDescription" rows="3" placeholder="Only details you remember and can safely share. Avoid guesses."></textarea></label>
+            <label>Vehicle registration or official unit markings (optional)<textarea name="vehicleDetails" rows="3" placeholder="Only if safely observable. Do not put yourself at risk."></textarea></label>
+            <label class="full">What happened? <textarea name="incident" rows="5" required placeholder="Describe the encounter in your own words. Include what happened before, during and after, as best you remember."></textarea></label>
+            <label class="full">Evidence or witness information (optional)<input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx"><small class="input-help">You may select photos, videos or documents. Do not upload material that puts you or another person at risk. Witness details should only be shared with their consent.</small></label>
+          </div>
+        </fieldset>
+
+        <fieldset>
+          <legend><span>06</span> How would you like to report?</legend>
+          <p class="field-hint">Choose how your identity should be handled. This prototype does not transmit or store reports.</p>
+          <div class="choice-grid privacy-grid">
+            <label class="choice"><input type="radio" name="privacy" value="anonymous" required><span><b>Anonymous</b><small>No account or direct identity details in the report. Follow-up may be limited.</small></span></label>
+            <label class="choice"><input type="radio" name="privacy" value="confidential"><span><b>Confidential</b><small>Provide contact details for follow-up; kept private and access-restricted.</small></span></label>
+          </div>
+          <div class="conditional-fields" id="contact-fields" hidden>
+            <div class="field-grid">
+              <label>Preferred name<input name="contactName" autocomplete="name" placeholder="Your name"></label>
+              <label>Contact email or phone<input name="contact" autocomplete="email" placeholder="Email address or phone number"></label>
+            </div>
+          </div>
+          <label class="consent"><input type="checkbox" name="acknowledge" required><span>I understand that ID-X is not an emergency service, an allegation is not proof of guilt, and I should not risk my safety to gather evidence.</span></label>
+        </fieldset>
+
+        <div class="form-actions"><p>Fields marked with * are required. Optional details can be left blank.</p><button type="submit">Review report <span aria-hidden="true">→</span></button></div>
+        <div class="form-result" id="form-result" role="status" aria-live="polite" hidden></div>
+      </form>
+    </section>
+
+    <section class="safety-section" id="safety">
+      <div><p class="eyebrow">YOUR SAFETY COMES FIRST</p><h2>Do not put yourself at risk to make a report.</h2></div>
+      <ul><li>You do not have to ask an officer for identification.</li><li>Do not secretly record, photograph, or confront anyone if it could put you in danger.</li><li>Share only information you know or remember. Mark uncertain details as uncertain.</li><li>For immediate danger, contact the appropriate emergency service directly. ID-X is not an emergency response service.</li></ul>
+    </section>
+  </main>
+  <footer><a class="brand" href="#"><span class="brand-mark">ID</span><span>ID-X<small>PUBLIC ACCOUNTABILITY</small></span></a><p>Built for safer reporting and fair accountability in Nigeria.</p><small>Prototype only · No reports are sent or saved by this page.</small></footer>
+</body>
+</html>
