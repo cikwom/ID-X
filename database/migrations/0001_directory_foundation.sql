@@ -3,8 +3,6 @@
 -- This migration creates the directory data model only. It does not seed officer
 -- records, activate agency destinations, or enable public complaint submissions.
 
-BEGIN;
-
 CREATE TABLE directory_sources (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
     source_type TEXT NOT NULL CHECK (source_type IN (
@@ -164,4 +162,3 @@ INSERT INTO agencies (code, name, acronym) VALUES
 INSERT INTO jurisdictions (jurisdiction_type, country_code, code, name)
 VALUES ('country', 'NG', 'NG', 'Nigeria');
 
-COMMIT;
