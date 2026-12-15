@@ -42,8 +42,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 1 {
-		t.Fatalf("expected one applied migration, got %d", migrationCount)
+	if migrationCount != 2 {
+		t.Fatalf("expected two applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
@@ -60,5 +60,38 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	if countryCount != 1 {
 		t.Fatalf("expected Nigeria country seed, got %d rows", countryCount)
+	}
+
+	var adminCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM admin_users").Scan(&adminCount); err != nil {
+		t.Fatal(err)
+	}
+	if adminCount != 0 {
+		t.Fatalf("migration must not create a default administrator; got %d", adminCount)
+	}
+
+	var sessionCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM admin_sessions").Scan(&sessionCount); err != nil {
+		t.Fatal(err)
+	}
+	if sessionCount != 0 {
+		t.Fatalf("expected no bootstrap sessions, got %d", sessionCount)
+	}
+
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO admin_audit_events (action, resource_type, outcome)
+		VALUES ('integration_test', 'test', 'success')
+	`); err != nil {
+		t.Fatalf("insert audit event: %v", err)
+	}
+	var eventID int64
+	if err := db.QueryRowContext(ctx, "SELECT id FROM admin_audit_events WHERE action = 'integration_test'").Scan(&eventID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE admin_audit_events SET action = 'tampered' WHERE id = $1", eventID); err == nil {
+		t.Fatal("expected audit event update to be rejected")
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM admin_audit_events WHERE id = $1", eventID); err == nil {
+		t.Fatal("expected audit event deletion to be rejected")
 	}
 }
