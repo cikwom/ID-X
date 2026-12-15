@@ -284,9 +284,6 @@ function bindSubmissionForm(formId, endpoint, statusId, successMessage) {
 document.querySelector("#agency-form [name=code]").addEventListener("input", event => {
   event.target.value = event.target.value.toUpperCase().replace(/[^A-Z0-9_]/g, "");
 });
-document.querySelector("#command-agency-id").addEventListener("change", () => {
-  // Commands are only created under an already verified and published agency.
-});
 document.querySelector("#officer-agency-id").addEventListener("change", event => {
   loadPublishedCommands(event.target.value);
 });
