@@ -120,7 +120,6 @@ CREATE TABLE officer_identifiers (
     visibility TEXT NOT NULL DEFAULT 'restricted'
         CHECK (visibility IN ('restricted', 'public')),
     created_at TIMESTAMPTZ NOT NULL DEFAULT now(),
-    UNIQUE (officer_id, identifier_type),
     UNIQUE (officer_id, identifier_type)
 );
 
