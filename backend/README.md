@@ -16,6 +16,7 @@ From the repository root:
 $env:DATABASE_URL="postgres://USER:PASSWORD@HOST:5432/DATABASE?sslmode=require"
 $env:PORT="8080"
 cd backend
+go mod tidy
 go run ./cmd/api
 ```
 
