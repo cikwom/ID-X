@@ -50,7 +50,7 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /readyz` — database readiness.
 - `GET /api/v1/agencies` — enabled agencies with verified records and approved source records.
 - `GET /api/v1/agencies/{agencyID}/commands` — enabled, verified commands with approved source records.
-- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.\n- `POST /api/v1/admin/sources` — directory managers submit a source for review.\n- `POST /api/v1/admin/agencies` — directory managers submit an agency linked to a pending source.\n- `GET /api/v1/admin/agencies/review-queue` — verifiers view pending agency submissions.\n- `POST /api/v1/admin/agencies/{agencyID}/review` — a different administrator with the verifier role approves or rejects the source and agency record.\n- `POST /api/v1/admin/agencies/{agencyID}/publish` — directory managers publish an agency only after successful verification.
 
 Directory responses deliberately omit service numbers, internal notes, evidence and other restricted fields. Empty directory results are expected until authoritative sources have been reviewed and records have been explicitly enabled.
 
