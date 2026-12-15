@@ -157,7 +157,8 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
 - [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
 - [ ] Import reviewed Nigeria state/LGA reference data.
-- [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).\n- [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
+- [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).
+- [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
 - [x] Add role-protected aggregate dashboard summary API.
 - [ ] Build the browser-based administrator dashboard UI.
 - [ ] Import reviewed Nigeria state/LGA reference data.
