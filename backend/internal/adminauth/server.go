@@ -101,7 +101,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	}
 	if errors.Is(err, sql.ErrNoRows) {
 		// Spend comparable password-hash work for unknown accounts without revealing account existence.
-		_ = VerifyPassword("argon2id$v=19$m=65536,t=3,p=2$MDEyMzQ1Njc4OWFiY2RlZg$Y2hhbmdlLXRoaXMtaGFzaC1mb3Itbm8tYWNjb3VudA", input.Password)
+		dummyPasswordWork(input.Password)
 		_ = tx.Commit()
 		writeError(w, http.StatusUnauthorized, "invalid_credentials")
 		return
@@ -267,7 +267,7 @@ func randomToken(size int) (string, error) {
 	return base64.RawURLEncoding.EncodeToString(b), nil
 }
 
-func RequireRoles(next http.Handler, roles ...string) http.Handler {
+func requireRoles(next http.Handler, roles ...string) http.Handler {
 	allowed := make(map[string]struct{}, len(roles))
 	for _, role := range roles {
 		allowed[role] = struct{}{}

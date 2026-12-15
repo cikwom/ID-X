@@ -155,19 +155,18 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add read-only agency, command and officer directory endpoints that require enabled records and approved sources.
 - [x] Add transactional numbered migration runner, checksum ledger, advisory locking, and disposable PostgreSQL CI integration tests.
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
-- [ ] Implement secure administrator login, session lifecycle, CSRF protection, role enforcement, and audited account provisioning.
+- [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
 - [ ] Import reviewed Nigeria state/LGA reference data.
 - [ ] Build the directory administration and independent verification workflow.
 
-The administrator schema is only a persistence foundation. It is not a working login or authorization system. See `docs/admin-access-design.md` for role boundaries and the security requirements for the next implementation slice. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Directory write routes remain disabled; role middleware is available for future protected routes. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Implement secure administrator login, controlled first-admin provisioning, sessions, CSRF protection, and deny-by-default role middleware.
-2. Add audited directory administration and independent verification workflow.
-3. Add reviewed Nigeria state/LGA reference data and build directory search.
-4. Continue citizen protection and secure complaint management.
-5. Add accessibility and security checks before any live use.
+1. Add audited directory administration and independent verification workflow, applying explicit role permissions to every route.
+2. Add reviewed Nigeria state/LGA reference data and build directory search.
+3. Continue citizen protection and secure complaint management.
+4. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
 
 ## Development and contribution
 
