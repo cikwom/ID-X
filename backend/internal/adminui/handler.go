@@ -42,7 +42,7 @@ func New() http.Handler {
 func serveAsset(w http.ResponseWriter, assets fs.FS, name string) {
 	file, err := assets.Open(name)
 	if err != nil {
-		http.NotFound(w, nil)
+		http.Error(w, "asset not found", http.StatusNotFound)
 		return
 	}
 	defer file.Close()
