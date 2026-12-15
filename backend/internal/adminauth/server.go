@@ -1,0 +1,279 @@
+package adminauth
+
+import (
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"database/sql"
+	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"log/slog"
+	"net/http"
+	"net/mail"
+	"os"
+	"strings"
+	"time"
+)
+
+const (
+	sessionCookie = "id_x_admin_session"
+	csrfCookie    = "id_x_admin_csrf"
+	sessionTTL    = 12 * time.Hour
+	maxLoginBody  = 8 * 1024
+)
+
+type Server struct {
+	db          *sql.DB
+	logger      *slog.Logger
+	appOrigin   string
+	secureCookie bool
+}
+
+type adminIdentity struct {
+	ID    string `json:"id"`
+	Email string `json:"email"`
+	Role  string `json:"role"`
+}
+
+func New(db *sql.DB, logger *slog.Logger) http.Handler {
+	if logger == nil {
+		logger = slog.Default()
+	}
+	secure := strings.EqualFold(os.Getenv("AUTH_COOKIE_SECURE"), "true")
+	if os.Getenv("AUTH_COOKIE_SECURE") == "" {
+		secure = true
+	}
+	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure}
+	mux := http.NewServeMux()
+	mux.HandleFunc("POST /api/v1/admin/login", s.login)
+	mux.HandleFunc("POST /api/v1/admin/logout", s.logout)
+	mux.HandleFunc("GET /api/v1/admin/me", s.me)
+	return securityHeaders(mux)
+}
+
+func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.appOrigin == "" {
+		writeError(w, http.StatusServiceUnavailable, "authentication_not_configured")
+		return
+	}
+	if !s.validOrigin(r) {
+		writeError(w, http.StatusForbidden, "origin_not_allowed")
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, maxLoginBody)
+	var input struct {
+		Email    string `json:"email"`
+		Password string `json:"password"`
+	}
+	if err := json.NewDecoder(r.Body).Decode(&input); err != nil || input.Password == "" {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	address, err := mail.ParseAddress(strings.TrimSpace(input.Email))
+	if err != nil || address.Address != strings.TrimSpace(input.Email) || len(input.Password) > 1024 {
+		writeError(w, http.StatusBadRequest, "invalid_request")
+		return
+	}
+	email := strings.ToLower(address.Address)
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	defer tx.Rollback()
+
+	var user adminIdentity
+	var passwordHash string
+	var active bool
+	var failed int
+	var lockedUntil sql.NullTime
+	err = tx.QueryRowContext(r.Context(), `
+		SELECT id::text, email, role, password_hash, is_active, failed_login_attempts, locked_until
+		FROM admin_users WHERE email = $1 FOR UPDATE
+	`, email).Scan(&user.ID, &user.Email, &user.Role, &passwordHash, &active, &failed, &lockedUntil)
+	if err != nil && !errors.Is(err, sql.ErrNoRows) {
+		s.logger.Error("administrator lookup failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	if errors.Is(err, sql.ErrNoRows) {
+		// Spend comparable password-hash work for unknown accounts without revealing account existence.
+		_ = VerifyPassword("argon2id$v=19$m=65536,t=3,p=2$MDEyMzQ1Njc4OWFiY2RlZg$Y2hhbmdlLXRoaXMtaGFzaC1mb3Itbm8tYWNjb3VudA", input.Password)
+		_ = tx.Commit()
+		writeError(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
+
+	now := time.Now().UTC()
+	if !active || (lockedUntil.Valid && lockedUntil.Time.After(now)) || !VerifyPassword(passwordHash, input.Password) {
+		failed++
+		var lock any
+		if failed >= 5 {
+			lock = now.Add(15 * time.Minute)
+		}
+		if _, err := tx.ExecContext(r.Context(), `
+			UPDATE admin_users SET failed_login_attempts = $2, locked_until = COALESCE($3, locked_until), updated_at = now()
+			WHERE id = $1
+		`, user.ID, failed, lock); err != nil {
+			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+			return
+		}
+		s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "denied")
+		if err := tx.Commit(); err != nil {
+			writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+			return
+		}
+		writeError(w, http.StatusUnauthorized, "invalid_credentials")
+		return
+	}
+
+	rawSession, err := randomToken(32)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	rawCSRF, err := randomToken(32)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	sessionHash := sha256.Sum256([]byte(rawSession))
+	csrfHash := sha256.Sum256([]byte(rawCSRF))
+	expires := now.Add(sessionTTL)
+	if _, err := tx.ExecContext(r.Context(), `
+		UPDATE admin_users SET failed_login_attempts = 0, locked_until = NULL, updated_at = now() WHERE id = $1
+	`, user.ID); err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	if _, err := tx.ExecContext(r.Context(), `
+		INSERT INTO admin_sessions (admin_user_id, token_hash, csrf_token_hash, expires_at)
+		VALUES ($1, $2, $3, $4)
+	`, user.ID, sessionHash[:], csrfHash[:], expires); err != nil {
+		s.logger.Error("administrator session creation failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "success")
+	if err := tx.Commit(); err != nil {
+		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
+		return
+	}
+	s.setCookies(w, rawSession, rawCSRF, expires)
+	writeJSON(w, http.StatusOK, map[string]any{"data": user, "csrf_header": "X-ID-X-CSRF-Token"})
+}
+
+func (s *Server) me(w http.ResponseWriter, r *http.Request) {
+	user, _, ok := s.authenticate(r)
+	if !ok {
+		writeError(w, http.StatusUnauthorized, "authentication_required")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": user})
+}
+
+func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
+	if !s.validOrigin(r) || !s.validCSRF(r) {
+		writeError(w, http.StatusForbidden, "csrf_validation_failed")
+		return
+	}
+	cookie, err := r.Cookie(sessionCookie)
+	if err == nil && cookie.Value != "" {
+		hash := sha256.Sum256([]byte(cookie.Value))
+		_, err = s.db.ExecContext(r.Context(), `
+			UPDATE admin_sessions SET revoked_at = now()
+			WHERE token_hash = $1 AND revoked_at IS NULL
+		`, hash[:])
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "logout_failed")
+			return
+		}
+	}
+	s.clearCookies(w)
+	w.WriteHeader(http.StatusNoContent)
+}
+
+func (s *Server) authenticate(r *http.Request) (adminIdentity, []byte, bool) {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil || cookie.Value == "" {
+		return adminIdentity{}, nil, false
+	}
+	hash := sha256.Sum256([]byte(cookie.Value))
+	var user adminIdentity
+	var csrfHash []byte
+	err = s.db.QueryRowContext(r.Context(), `
+		SELECT u.id::text, u.email, u.role, s.csrf_token_hash
+		FROM admin_sessions s
+		JOIN admin_users u ON u.id = s.admin_user_id
+		WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active = TRUE
+	`, hash[:]).Scan(&user.ID, &user.Email, &user.Role, &csrfHash)
+	if err != nil {
+		return adminIdentity{}, nil, false
+	}
+	return user, csrfHash, true
+}
+
+func (s *Server) validCSRF(r *http.Request) bool {
+	user, expectedHash, ok := s.authenticate(r)
+	_ = user
+	if !ok {
+		return false
+	}
+	cookie, err := r.Cookie(csrfCookie)
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	header := r.Header.Get("X-ID-X-CSRF-Token")
+	if header == "" || subtle.ConstantTimeCompare([]byte(header), []byte(cookie.Value)) != 1 {
+		return false
+	}
+	actual := sha256.Sum256([]byte(cookie.Value))
+	return subtle.ConstantTimeCompare(actual[:], expectedHash) == 1
+}
+
+func (s *Server) validOrigin(r *http.Request) bool {
+	return s.appOrigin != "" && strings.TrimRight(r.Header.Get("Origin"), "/") == s.appOrigin
+}
+
+func (s *Server) setCookies(w http.ResponseWriter, session, csrf string, expires time.Time) {
+	http.SetCookie(w, &http.Cookie{Name: sessionCookie, Value: session, Path: "/", Expires: expires, MaxAge: int(sessionTTL.Seconds()), HttpOnly: true, Secure: s.secureCookie, SameSite: http.SameSiteStrictMode})
+	http.SetCookie(w, &http.Cookie{Name: csrfCookie, Value: csrf, Path: "/", Expires: expires, MaxAge: int(sessionTTL.Seconds()), HttpOnly: false, Secure: s.secureCookie, SameSite: http.SameSiteStrictMode})
+}
+
+func (s *Server) clearCookies(w http.ResponseWriter) {
+	for _, name := range []string{sessionCookie, csrfCookie} {
+		http.SetCookie(w, &http.Cookie{Name: name, Value: "", Path: "/", MaxAge: -1, HttpOnly: name == sessionCookie, Secure: s.secureCookie, SameSite: http.SameSiteStrictMode})
+	}
+}
+
+func (s *Server) audit(r *http.Request, tx *sql.Tx, actor, action, resourceType, resourceID, outcome string) {
+	_, err := tx.ExecContext(r.Context(), `
+		INSERT INTO admin_audit_events (actor_admin_id, action, resource_type, resource_id, outcome, metadata)
+		VALUES (NULLIF($1, '')::uuid, $2, $3, $4, $5, '{}'::jsonb)
+	`, actor, action, resourceType, resourceID, outcome)
+	if err != nil {
+		s.logger.Error("administrator audit insert failed", "error", err)
+	}
+}
+
+func randomToken(size int) (string, error) {
+	b := make([]byte, size)
+	if _, err := rand.Read(b); err != nil {
+		return "", fmt.Errorf("generate token: %w", err)
+	}
+	return base64.RawURLEncoding.EncodeToString(b), nil
+}
+
+func RequireRoles(next http.Handler, roles ...string) http.Handler {
+	allowed := make(map[string]struct{}, len(roles))
+	for _, role := range roles {
+		allowed[role] = struct{}{}
+	}
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		// The route handler must be wrapped by Server.RequireRole for a live database-backed identity.
+		writeError(w, http.StatusUnauthorized, "authentication_required")
+	})
+}
