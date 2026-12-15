@@ -86,15 +86,19 @@ A citizen must still be able to submit a report. The form should capture the inf
 
 The platform should explain that these details may help an authorised agency identify the personnel on duty. Do not require a citizen to approach an officer, photograph them, or obtain an ID to proceed.
 
-## Proposed reporting identity policy — decision required
+## Reporting identity, abuse prevention, and privacy safeguards
 
-Recommended direction: **both anonymous and verified/confidential reporting**.
+The product direction is to support **both anonymous and confidential reporting**.
 
-- **Anonymous:** no account or identity disclosure required. Explain that follow-up may be limited if the complainant cannot be contacted.
-- **Confidential / verified:** the complainant may provide and verify contact details for follow-up, while those details remain private and are not shown publicly.
-- Never promise absolute anonymity where technical logs, legal obligations, or a referral process may create limits. Explain the actual policy before submission.
+- **Anonymous:** no account or direct identity details are required in the report. Follow-up may be limited if the reporter cannot be contacted.
+- **Confidential:** the reporter can provide contact details for follow-up. Those details must be private, access-restricted, separated from ordinary case review, and never displayed publicly. Any identity verification must be proportionate and clearly explained.
+- **Honest limits:** do not promise absolute anonymity if technical/security metadata, retention rules, or lawful process could make re-identification possible. Explain what is collected, why, who can access it, and for how long before submission.
+- **No routine identity access:** agency staff and ordinary complaint handlers must not have unrestricted access to reporter identity or security logs. There must be no informal officer lookup or live identity reveal.
+- **Exceptional disclosure:** identifying information may be disclosed only when legally authorised, necessary, proportionate, documented, and subject to defined independent privacy/legal review. A request or allegation of a false report alone is not sufficient.
+- **Fair abuse controls:** use proportionate rate limits, spam and duplicate review, evidence integrity, and restricted audit logs. A good-faith mistake, incomplete report, or unsubstantiated allegation is not automatically a deliberately false report. Any adverse action requires evidence and fair process.
+- **Legal review before launch:** qualified Nigerian privacy/legal review must define lawful basis, metadata, retention, disclosure thresholds, and oversight. Do not claim that police can simply track every anonymous reporter.
 
-This policy must be confirmed before implementing final account and complaint workflows.
+These are product and governance requirements, not implemented security controls.
 
 ## Trust, privacy, and governance requirements
 
@@ -120,15 +124,29 @@ Do not launch public allegation pages or public officer misconduct rankings as p
 6. Add authorised agency case handling only after access controls and audit requirements are designed.
 7. Add automated tests, accessibility checks, security review, and deployment readiness checks.
 
-## Current implementation status
+## Current application prototype
 
-The repository was initially created with a minimal README. This document records the agreed product direction and build plan; it does not mean any application features, integrations, legal reviews, or security controls have already been implemented.
+The first front-end slice is a static, mobile-responsive reporting experience built with plain HTML, CSS, and JavaScript:
 
-- [ ] Confirm anonymous / confidential / verified reporting policy.
-- [ ] Inspect and document the existing repository structure and technology stack.
-- [ ] Agree MVP architecture and data model.
-- [ ] Implement the first user-visible application slice.
-- [ ] Add automated checks and document how to run them locally.
+- Landing page and safe-reporting explanation.
+- Identification choice: known, unavailable, or partial.
+- Nigeria agency selector and state / FCT list.
+- Encounter location, date/time, narrative, optional officer / vehicle details, and optional evidence file selection.
+- Anonymous or confidential choice with conditional contact fields.
+- Client-side required-field validation and an explicit prototype-only review preview.
+
+**Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No authentication, database, secure storage, identity controls, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
+
+## Next implementation sequence
+
+1. Confirm the MVP architecture and data model.
+2. Build the officer / agency directory with verified vs. unverified record states and source metadata.
+3. Add a secure backend for report intake, validation, case references, and status history.
+4. Implement privacy-separated anonymous / confidential handling, abuse prevention, audit logging, and retention controls.
+5. Add secure evidence storage, malware scanning, access restrictions, and deletion policies.
+6. Validate agency commands and oversight routes using authoritative sources before enabling referrals.
+7. Add automated unit, integration, accessibility, and security checks; document local development and deployment.
+8. Add authorised agency case handling only after access controls and audit requirements are designed.
 
 ## Development and contribution
 
