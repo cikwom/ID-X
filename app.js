@@ -11,7 +11,9 @@ for (const state of states) {
 function toggleFields() {
   const identity = form.querySelector('input[name="identification"]:checked')?.value;
   document.querySelector("#identity-fields").hidden = identity === "no" || !identity;
-  document.querySelector("#contact-fields").hidden = form.querySelector('input[name="privacy"]:checked')?.value !== "confidential";
+  const confidential = form.querySelector('input[name="privacy"]:checked')?.value === "confidential";
+  document.querySelector("#contact-fields").hidden = !confidential;
+  form.elements.contact.required = confidential;
 }
 form.querySelectorAll('input[name="identification"], input[name="privacy"]').forEach(input => input.addEventListener("change", toggleFields));
 
