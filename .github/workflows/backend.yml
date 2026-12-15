@@ -29,8 +29,8 @@ jobs:
         with:
           go-version-file: backend/go.mod
           cache: false
-      - name: Download dependencies
-        run: go mod download
+      - name: Resolve and record module checksums
+        run: go mod tidy
       - name: Run tests
         run: go test ./...
       - name: Run vet
