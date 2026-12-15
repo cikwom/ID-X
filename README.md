@@ -148,16 +148,28 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 
 **Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No authentication, database, secure storage, identity controls, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
 
+## Stage 1 implementation progress
+
+- [x] Draft PostgreSQL directory schema for agencies, commands, jurisdictions, officers, source records, official identifiers, and verification history.
+- [x] Define fail-closed defaults: new agencies and commands are disabled and unverified; officer records are unverified and not publicly listed.
+- [x] Document source review, verification, privacy, and application-layer security requirements.
+- [ ] Choose and scaffold the backend runtime and migration runner.
+- [ ] Add authentication and role permissions for directory administrators and verifiers.
+- [ ] Implement directory APIs and safe public response projections.
+- [ ] Import reviewed Nigeria state/LGA reference data.
+- [ ] Build the public directory search and administrative verification workflow.
+
+The schema and its deliberate omissions are documented in `docs/directory-data-foundation.md`. The SQL migration is `database/migrations/0001_directory_foundation.sql`. It has not yet been applied to a database, and no live officer or command records have been added.
+
 ## Next implementation sequence
 
-1. Confirm the MVP architecture and data model.
-2. Build the officer / agency directory with verified vs. unverified record states and source metadata.
-3. Add a secure backend for report intake, validation, case references, and status history.
-4. Implement privacy-separated anonymous / confidential handling, abuse prevention, audit logging, and retention controls.
-5. Add secure evidence storage, malware scanning, access restrictions, and deletion policies.
-6. Validate agency commands and oversight routes using authoritative sources before enabling referrals.
-7. Add automated unit, integration, accessibility, and security checks; document local development and deployment.
-8. Add authorised agency case handling only after access controls and audit requirements are designed.
+1. Scaffold the backend and migration runner against the directory schema.
+2. Add role-based authentication and audited directory administration.
+3. Implement agency, command, jurisdiction, and officer APIs with safe public projections.
+4. Add reviewed Nigeria state/LGA reference data and build directory search.
+5. Continue the citizen protection and secure complaint-management stages.
+6. Add automated unit, integration, accessibility, and security checks before any live use.
+7. Add authorised agency case handling only after access controls and audit requirements are designed.
 
 ## Development and contribution
 
