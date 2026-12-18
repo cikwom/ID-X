@@ -32,7 +32,7 @@ The intended system is divided into the following logical areas:
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
 | Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
 | Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
-| Complaint intake and case tracking | Not implemented in the backend. The current browser reporting prototype does not transmit or save reports. |
+| Complaint intake and case tracking | Not implemented in the backend. The report preview does not submit or save reports; a separate encounter-note tool only downloads a local text file. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
 | Agency referral and outcomes | Not implemented as a live integration. |
 | Production deployment | Not performed. No live user database has been migrated and no live data testing has taken place. |
@@ -101,6 +101,8 @@ The initial role model is:
 The server, not the browser, is authoritative for permissions. Hiding a button in the UI is not an access-control mechanism.
 
 ### 4.3 Citizen encounter and complaint journeys
+
+The public page now includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional / agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
 
 The citizen-facing prototype includes a guided report preview with known/unavailable/partial officer identification, agency and location details, encounter narrative, optional evidence selection, and anonymous/confidential choices.
 
@@ -210,7 +212,7 @@ No live database migration, production deployment, or live complaint testing has
 ## 10. Roadmap and architectural sequence
 
 1. **Stage 1 directory foundations are implemented:** verified jurisdiction reference data, public search/filtering by agency, state, LGA, command, and officer name, plus administrator verification and publication workflows.
-2. **Stage 2 citizen protection:** deliver reviewed Nigerian legal/safety guidance and a safe post-event encounter log, including the unidentified-officer path.
+2. **Stage 2 citizen protection:** a draft safety guide and local-only post-event note download are implemented; qualified Nigerian legal review and agency-specific law checks remain mandatory before live use.
 3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
 4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.
 5. **Before live use:** complete MFA, account recovery, distributed rate limiting, operational controls, backup/restore drills, independent security review, and qualified Nigerian legal/privacy review.

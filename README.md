@@ -170,9 +170,18 @@ The public officer directory reads verified records from the Go API through same
 
 The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending, verified-but-unpublished, and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues plus separate publication queues. Verifiers can approve or reject; platform administrators and directory managers can publish verified records. Commands and officers enter the publication queue only after their parent agency is published. The reviewed Nigeria state/LGA reference hierarchy is imported: 37 states/FCT and 774 LGAs. Public API selectors expose only verified rows with approved source records. The public landing page now provides searchable officer records by agency, state, LGA, command, and name; it shows only published, verified entries and never exposes service numbers or private fields. See `docs/nigeria-jurisdiction-data.md` for attribution and validation details. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
+## Stage 2 implementation progress
+
+- [x] Add a draft citizen safety guide based on the Nigeria Police Act 2020, constitutional rights, official FRSC information, and NHRC complaint information.
+- [x] Clearly distinguish Police Act provisions from powers of FRSC, state VIO, and other agencies; do not generalise one agency's powers to another.
+- [x] Add a post-event encounter-note download that stays in the browser and sends no data to ID-X.
+- [ ] Obtain qualified Nigerian legal review and verify current laws and agency-specific procedures before public/live use.
+
+See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sources, scope limits, and the legal-review checklist. This guide is not lawyer-approved.
+
 ## Next implementation sequence
 
-1. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
+1. Build secure complaint intake and private case tracking, including the unidentified-officer report path; keep legal review as a pre-live requirement.
 2. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
