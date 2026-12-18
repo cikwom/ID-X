@@ -7,6 +7,9 @@ on:
       - "backend/**"
       - "database/migrations/**"
       - ".github/workflows/backend.yml"
+      - "app.js"
+      - "index.html"
+      - "styles.css"
   pull_request:
     paths:
       - "backend/**"
@@ -17,6 +20,15 @@ permissions:
   contents: read
 
 jobs:
+  public-assets:
+    name: Public JavaScript syntax
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Validate public JavaScript
+        run: node --check app.js
+
   go:
     name: Go test and vet
     runs-on: ubuntu-latest
