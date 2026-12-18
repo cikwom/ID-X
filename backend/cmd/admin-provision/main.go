@@ -42,6 +42,7 @@ func main() {
 	}
 
 	hash, err := adminauth.HashPassword(password)
+	password = ""
 	if err != nil {
 		log.Fatal("administrator password could not be hashed")
 	}
