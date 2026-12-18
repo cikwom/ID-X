@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, and the `/admin` complaint workspace are implemented. The public browser report form, evidence storage, and agency referral are not implemented.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, and public report/status screens are implemented. Evidence storage and agency referral are not implemented.
 
 ## 1. Product and trust boundaries
 
@@ -28,7 +28,7 @@ A person must be able to report an encounter even when the officer's name or ser
 
 Migration `0004_complaint_intake_foundation.sql` creates:
 
-- **`complaints`** — private case metadata, agency/jurisdiction links, encounter date/time and location type, officer-identification status, encrypted narrative and optional sensitive details, case-reference hash, and current status.
+- **`complaints`** — private case metadata, agency/jurisdiction links, encounter date/time and location type, officer-identification status, encrypted narrative and optional sensitive details, case-reference hash, current status, encrypted road/checkpoint/station details, encrypted witness details, and a persisted witness-consent confirmation. Migration `0006_complaint_location_witness_details.sql` adds the latter fields.
 - **`complaint_reporter_contacts`** — one separately encrypted contact payload for confidential reporters only.
 - **`complaint_status_events`** — append-only public/internal status timeline. Public messages must contain only safe status information.
 - **`complaint_audit_events`** — append-only record of system/admin actions. Metadata must not contain plaintext narrative, contact details, evidence, or other sensitive content.
@@ -39,10 +39,11 @@ The schema stores no raw complaint narrative, officer name, service number, land
 
 - Reporter mode: anonymous or confidential.
 - Agency: a published verified agency, an explicit “not sure” choice, or a separately encrypted “other/not listed” label.
-- Location: verified state/FCT or LGA where known; location type; landmark.
+- Location: verified state/FCT or LGA where known; location type; landmark; encrypted road/checkpoint/station/office detail.
 - Encounter date and approximate time, if known.
 - Officer identification status: known, partial, unavailable, or unknown.
 - Optional officer name, service number, description, and official vehicle/unit details.
+- Optional witness details only when the reporter confirms consent; the API and database both enforce this confirmation, and the witness text is encrypted.
 - Narrative describing what happened.
 - Optional confidential contact details, encrypted separately.
 
@@ -62,7 +63,15 @@ It must never return narrative, officer details, reporter mode, contact informat
 
 Initial status is `received`. The initial public message must say that the report has been received by ID-X and has **not** been referred to an agency. No referral is automatic.
 
-## 5. Role-restricted case review and contact access
+### Public browser experience
+
+The report form is connected to `POST /api/v1/complaints` and the case-status form to `POST /api/v1/complaints/status`. The form loads only verified/published agency choices and verified state/LGA selectors. It also permits an encrypted Other agency label or an explicit Not sure choice. State, LGA, landmark, date, and approximate time may be omitted when the reporter does not know them. Officer identification may be known, partial, unavailable, or unknown; a known identification status requires a name or service number.
+
+Confidential reporters must choose a preferred contact method and provide that email or phone. Anonymous mode sends no contact object and clears contact inputs when selected. The UI discloses that anonymous reporting is not absolutely untraceable and that confidential contact is separately encrypted and access-audited. Witness details require a consent checkbox, and the API rejects witness details without the confirmation.
+
+The raw case reference is displayed only after a successful server response and is not placed in a URL or browser storage. The status form sends it in the POST body and displays only status/public messages. Evidence uploads remain disabled. The API remains disabled by default; if the server returns an unavailable response, the UI states that no report was accepted. A network failure after submission cannot always establish whether the server committed the report, so the UI warns against immediate resubmission.
+
+## 6. Role-restricted case review and contact access
 
 Migration `0005_complaint_admin_roles.sql` adds three narrowly scoped roles to the existing administrator role set:
 
@@ -86,7 +95,7 @@ Case views, queue views, status changes, contact access/denials, and audit-trail
 
 Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
 
-## 6. Encryption and key management
+## 7. Encryption and key management
 
 - Use authenticated encryption (AES-256-GCM) for complaint fields and confidential contact payloads.
 - Use unique random nonces and bind ciphertext to the complaint ID and field name as authenticated additional data.
@@ -96,19 +105,19 @@ Additional scoped administrator accounts are provisioned through the operator-on
 - Do not log request bodies, decrypted fields, case references, contact details, or evidence.
 - Key rotation and recovery must be documented and tested before live use. Losing the key can make confidential data permanently unreadable.
 
-## 7. Abuse, anonymity, and fairness
+## 8. Abuse, anonymity, and fairness
 
 The platform must not claim that anonymous reports are impossible to trace. It must also not create a secret identity backdoor. False-report handling should use human review, documented reasons, rate/duplicate signals, and a fair correction process. A report must not be rejected or publicly labelled false solely because an officer disputes it.
 
 Before live use, the platform needs rate limiting that works across instances, abuse monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
-## 8. Evidence and referrals are intentionally deferred
+## 9. Evidence and referrals are intentionally deferred
 
 This migration does not add file uploads or public evidence URLs. Evidence upload must wait until private object storage, file-type/size validation, malware scanning, encryption, access auditing, retention/deletion, and incident response are implemented.
 
 This migration does not notify or refer cases to agencies. Referral requires verified official destinations, authorised case handlers, secure outbound records, delivery/acknowledgement tracking, and a process to correct misrouted reports. ID-X must not claim that an agency has received a report unless delivery is confirmed.
 
-## 9. Required work before live use
+## 10. Required work before live use
 
 - [x] Implement application encryption and fail-closed key configuration.
 - [x] Implement strict request validation and a feature-gated public intake endpoint.
