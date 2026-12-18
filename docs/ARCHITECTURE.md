@@ -209,7 +209,7 @@ No live database migration, production deployment, or live complaint testing has
 
 ## 10. Roadmap and architectural sequence
 
-1. **Complete Stage 1 directory foundations:** import reviewed Nigeria state/FCT/LGA reference data; provide validated jurisdiction selectors; build public directory search/filtering by agency, state, LGA, command, and officer name.
+1. **Complete Stage 1 directory foundations:** build public directory search/filtering by agency, state, LGA, command, and officer name. The Nigeria state/FCT and LGA reference hierarchy and verified selectors are now implemented.
 2. **Stage 2 citizen protection:** deliver reviewed Nigerian legal/safety guidance and a safe post-event encounter log, including the unidentified-officer path.
 3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
 4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.
