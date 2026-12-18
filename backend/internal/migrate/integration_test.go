@@ -51,8 +51,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 5 {
-		t.Fatalf("expected five applied migrations, got %d", migrationCount)
+	if migrationCount != 6 {
+		t.Fatalf("expected six applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
@@ -268,16 +268,41 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		"jurisdiction_id": kanoID,
 		"location_type": "checkpoint",
 		"landmark": "Near Dala market",
+		"location_details": "Northbound checkpoint beside the market entrance",
 		"encounter_date": "2026-12-15",
 		"approximate_time": "10:30",
 		"officer_identification_status": "unavailable",
 		"officer_description": "Dark uniform; name tag not visible",
 		"unit_vehicle_details": "White vehicle with partial unit marking",
+		"witness_details": "One nearby shopkeeper agreed to be identified as a witness",
+		"witness_consent": true,
 		"narrative": "An officer stopped me at a checkpoint and would not identify himself.",
 	}
 	anonymousBody, err := json.Marshal(anonymousReport)
 	if err != nil {
 		t.Fatal(err)
+	}
+	invalidWitnessReport := make(map[string]any, len(anonymousReport))
+	for key, value := range anonymousReport {
+		invalidWitnessReport[key] = value
+	}
+	invalidWitnessReport["witness_consent"] = false
+	invalidWitnessBody, _ := json.Marshal(invalidWitnessReport)
+	invalidWitnessResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(invalidWitnessResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", invalidWitnessBody))
+	if invalidWitnessResponse.Code != http.StatusBadRequest {
+		t.Fatalf("witness details without consent must be rejected, got %d", invalidWitnessResponse.Code)
+	}
+	invalidKnownReport := make(map[string]any, len(anonymousReport))
+	for key, value := range anonymousReport {
+		invalidKnownReport[key] = value
+	}
+	invalidKnownReport["officer_identification_status"] = "known"
+	invalidKnownBody, _ := json.Marshal(invalidKnownReport)
+	invalidKnownResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(invalidKnownResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", invalidKnownBody))
+	if invalidKnownResponse.Code != http.StatusBadRequest {
+		t.Fatalf("known officer identification without a name or service number must be rejected, got %d", invalidKnownResponse.Code)
 	}
 	wrongContentType := httptest.NewRecorder()
 	complaintAPI.ServeHTTP(wrongContentType, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
@@ -306,14 +331,20 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	anonymousHash := sha256.Sum256([]byte(anonymousResult.CaseReference))
 	var anonymousID, anonymousMode, anonymousStatus string
 	var anonymousUnknown bool
-	var narrativeCiphertext []byte
+	var narrativeCiphertext, locationDetailsCiphertext, witnessDetailsCiphertext []byte
+	var witnessConsentConfirmed bool
 	if err := db.QueryRowContext(ctx, `
-		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext
+		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext,
+		       location_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed
 		FROM complaints WHERE case_reference_hash = $1
-	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext); err != nil {
+	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext, &locationDetailsCiphertext, &witnessDetailsCiphertext, &witnessConsentConfirmed); err != nil {
 		t.Fatalf("read anonymous complaint row: %v", err)
 	}
-	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown || bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) {
+	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown ||
+		len(locationDetailsCiphertext) == 0 || len(witnessDetailsCiphertext) == 0 || !witnessConsentConfirmed ||
+		bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) ||
+		bytes.Contains(locationDetailsCiphertext, []byte(anonymousReport["location_details"].(string))) ||
+		bytes.Contains(witnessDetailsCiphertext, []byte(anonymousReport["witness_details"].(string))) {
 		t.Fatal("anonymous complaint fields were not stored with the expected privacy protections")
 	}
 	var anonymousContactCount int
@@ -361,6 +392,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		"reporter_mode": "confidential",
 		"agency_unknown": true,
 		"location_type": "highway_road",
+		"location_details": "Eastbound near the bridge entrance",
+		"witness_details": "A nearby driver agreed to be identified as a witness",
+		"witness_consent": true,
 		"officer_identification_status": "partial",
 		"narrative": "I need a confidential follow-up about this roadside encounter.",
 		"reporter_contact": map[string]string{
@@ -558,7 +592,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if caseDetail.Code != http.StatusOK {
 		t.Fatalf("case manager detail returned %d: %s", caseDetail.Code, caseDetail.Body.String())
 	}
-	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) || strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
+	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), confidentialReport["location_details"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), confidentialReport["witness_details"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), `"witness_consent_confirmed":true`) ||
+		strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
 		t.Fatal("case detail must decrypt complaint content but never return confidential contact")
 	}
 	privacyDetail := httptest.NewRecorder()

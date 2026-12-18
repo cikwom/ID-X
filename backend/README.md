@@ -1,6 +1,6 @@
 # ID-X Go API
 
-This service provides the Stage 1 public directory API and a feature-gated complaint-intake API foundation. Directory endpoints are read-only; complaint intake is disabled by default and is not yet connected to the public report form. No evidence upload or agency referral is implemented.
+This service provides the Stage 1 public directory API and a feature-gated complaint-intake API. Directory endpoints are read-only; the public report and case-status forms are connected but intake is disabled by default. No evidence upload or agency referral is implemented.
 
 ## Requirements
 
@@ -111,7 +111,7 @@ See [the administrator access design](../docs/admin-access-design.md) for the pe
 
 ## Complaint intake foundation
 
-Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events.
+Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events. Migration `0006_complaint_location_witness_details.sql` adds encrypted road/checkpoint/station details, encrypted witness details, and a database-enforced witness-consent confirmation.
 
 The API exposes:
 - `POST /api/v1/complaints` — JSON anonymous/confidential report intake, including reports where officer identification is unavailable or partial.
@@ -134,11 +134,11 @@ $env:ID_X_COMPLAINT_INTAKE_ENABLED = "true"
 
 Never commit, log, or share this key. If intake is enabled without a valid key, API startup fails. The handler uses AES-256-GCM with complaint ID and field name bound as authenticated data. Confidential contact information is encrypted in a separate table. The raw case reference is returned once; only its SHA-256 hash is stored.
 
-The public report form is not yet connected to these endpoints. Both endpoints require `Content-Type: application/json` and reject unknown request fields. There is no case-handler workspace, contact-decryption workflow, distributed rate limiting, abuse review, evidence upload, or agency referral. Do not enable the endpoint for public/production use until these controls and qualified Nigerian privacy/legal review are complete. Anonymous reports are not advertised as absolutely untraceable; infrastructure logs may process connection metadata, and this API does not create a hidden identity lookup.
+The public report form now calls these endpoints when intake is enabled. It loads verified agency and jurisdiction selectors, permits Other/Not sure agency choices, and does not require an officer identifier. The reporter receives a case reference only after a successful response; the case-status form sends that reference in a JSON POST body. Both endpoints require `Content-Type: application/json` and reject unknown request fields. The `/admin` case workspace and role-restricted contact-decryption workflow are implemented. Distributed rate limiting, abuse review, evidence upload, and agency referral remain outstanding. Do not enable the endpoint for public/production use until these controls and qualified Nigerian privacy/legal review are complete. Anonymous reports are not advertised as absolutely untraceable; infrastructure logs may process connection metadata, and this API does not create a hidden identity lookup.
 
 ## Current limitations
 
 - Public directory endpoints remain read-only; administrative writes are role-protected and audited.
 - Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. The browser-based administrator dashboard is available at `/admin`; verified-but-unpublished queue endpoints and publication controls, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
-- The complaint API foundation is implemented but disabled by default; the public form is not connected, and no case-handler workspace, rate limiting, evidence upload, or agency referral exists.
+- The complaint API and public report/status forms are implemented but intake is disabled by default. The `/admin` complaint workspace is role-aware. Encrypted road/checkpoint/station and consented witness details are supported. Distributed rate limiting, abuse controls, evidence upload, and agency referral remain outstanding.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.
