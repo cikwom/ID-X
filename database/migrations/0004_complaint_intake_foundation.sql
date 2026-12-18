@@ -67,6 +67,25 @@ CREATE TABLE complaint_reporter_contacts (
     created_at TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
+CREATE FUNCTION enforce_confidential_contact_only() RETURNS trigger
+LANGUAGE plpgsql AS $
+DECLARE
+    mode TEXT;
+BEGIN
+    SELECT reporter_mode INTO mode
+    FROM complaints
+    WHERE id = NEW.complaint_id;
+    IF mode IS DISTINCT FROM 'confidential' THEN
+        RAISE EXCEPTION 'reporter contact details may only be stored for confidential reports';
+    END IF;
+    RETURN NEW;
+END;
+$;
+
+CREATE TRIGGER complaint_contacts_confidential_only
+    BEFORE INSERT OR UPDATE ON complaint_reporter_contacts
+    FOR EACH ROW EXECUTE FUNCTION enforce_confidential_contact_only();
+
 CREATE TABLE complaint_status_events (
     id BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     complaint_id UUID NOT NULL REFERENCES complaints(id) ON DELETE CASCADE,
