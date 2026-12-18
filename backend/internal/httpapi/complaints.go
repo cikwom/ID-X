@@ -51,7 +51,7 @@ type complaintStatusEventResponse struct {
 }
 
 func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
-	if s.complaintCipher == nil {
+	if !s.complaintIntakeEnabled || s.complaintCipher == nil {
 		writeError(w, http.StatusServiceUnavailable, "complaint_intake_unavailable")
 		return
 	}
@@ -248,6 +248,10 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getComplaintStatus(w http.ResponseWriter, r *http.Request) {
+	if !s.complaintIntakeEnabled || s.complaintCipher == nil {
+		writeError(w, http.StatusServiceUnavailable, "complaint_intake_unavailable")
+		return
+	}
 	caseReference := strings.TrimSpace(r.PathValue("caseReference"))
 	if !validCaseReference(caseReference) {
 		writeError(w, http.StatusNotFound, "case_not_found")
