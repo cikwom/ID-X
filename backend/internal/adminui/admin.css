@@ -10,3 +10,30 @@
 .submit-workspace{margin:28px 0;background:#fff;border:1px solid var(--line);border-radius:12px;padding:24px}.submit-workspace h2{font:800 22px Arial;margin:0 0 8px}.submit-workspace .section-title{margin-bottom:18px}.form-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.submit-card{border:1px solid var(--line);border-radius:10px;padding:18px;display:grid;gap:9px;align-content:start}.submit-card h3{font:700 16px Arial;margin:0 0 5px}.submit-card .eyebrow{margin:0}.submit-card label{display:block;font-size:11px;font-weight:700;color:var(--ink)}.submit-card input,.submit-card select,.submit-card textarea{display:block;width:100%;margin-top:5px;padding:10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:12px Arial;min-width:0}.submit-card textarea{resize:vertical}.submit-card input:focus,.submit-card select:focus,.submit-card textarea:focus{outline:2px solid #1c604244;border-color:var(--green2)}.submit-card .button-primary{margin-top:5px}.form-status{min-height:18px;margin:0;color:var(--green2);font-size:11px;overflow-wrap:anywhere}.form-status.error{color:var(--red)}
 @media(max-width:760px){.submit-workspace{padding:15px}.form-grid{grid-template-columns:1fr}.submit-card{padding:14px}}
 @media(prefers-color-scheme:dark){.submit-workspace,.submit-card{background:#17251c}.submit-card input,.submit-card select,.submit-card textarea{background:#101b15;color:var(--ink);border-color:var(--line)}}
+
+/* Restricted complaint workspace */
+.complaint-workspace{margin-top:12px}
+.complaint-card .queue-actions{display:flex;gap:8px;flex-wrap:wrap}
+.complaint-panel{margin-top:20px;padding:22px;background:#fff;border:1px solid var(--line);border-radius:12px}
+.complaint-panel .section-title{align-items:flex-start}
+.complaint-panel .section-title h3{font:800 19px Arial;margin:0 0 6px}
+.complaint-panel .section-title .muted{max-width:650px;margin:0}
+.complaint-detail-content{display:grid;gap:12px}
+.case-meta{font-weight:700;color:var(--green2);margin:0}
+.complaint-fields{display:grid;grid-template-columns:minmax(150px,.38fr) minmax(0,1fr);gap:8px 18px;margin:0;padding:16px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.complaint-fields dt{font-size:11px;font-weight:700;color:var(--muted)}
+.complaint-fields dd{margin:0;overflow-wrap:anywhere}
+.complaint-detail-content h4{margin:8px 0 0;font:700 14px Arial}
+.complaint-narrative{white-space:pre-wrap;overflow-wrap:anywhere;margin:0;padding:15px;background:var(--paper);border:1px solid var(--line);border-radius:8px}
+.contact-access-form{display:flex;align-items:flex-end;gap:12px;flex-wrap:wrap}
+.contact-access-form label{display:grid;gap:5px;min-width:min(100%,280px);font-size:11px;font-weight:700}
+.contact-access-form select{padding:10px;border:1px solid var(--line);border-radius:6px;background:#fff;color:var(--ink);font:12px Arial}
+.contact-result{margin-top:16px;padding:14px;background:#edf4ee;border:1px solid #dbe8dd;border-radius:8px;overflow-wrap:anywhere}
+.contact-result p{margin:4px 0}
+.audit-list{display:grid;gap:10px}
+.audit-item{padding:13px;border:1px solid var(--line);border-radius:8px;background:var(--paper)}
+.audit-item p{margin:4px 0;color:var(--muted);font-size:12px}
+.audit-item small{color:var(--muted)}
+.audit-metadata{overflow-wrap:anywhere;font-family:monospace}
+@media(max-width:760px){.complaint-panel{padding:15px}.complaint-fields{grid-template-columns:1fr;gap:3px}.complaint-fields dd{margin-bottom:8px}.contact-access-form{display:grid;align-items:stretch}.contact-access-form label{min-width:0}}
+@media(prefers-color-scheme:dark){.complaint-panel{background:#17251c}.complaint-fields,.complaint-narrative,.audit-item{background:#101b15;border-color:var(--line)}.contact-access-form select{background:#101b15;color:var(--ink);border-color:var(--line)}.contact-result{background:#1b3023;border-color:#314d39}}

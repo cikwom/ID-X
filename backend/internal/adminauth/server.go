@@ -82,7 +82,7 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 	mux.Handle("GET /api/v1/admin/commands/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.commandPublicationQueue)))
 	mux.Handle("GET /api/v1/admin/officers/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.officerPublicationQueue)))
 	mux.Handle("GET /api/v1/admin/dashboard/summary", s.withRoles([]string{"platform_admin", "directory_manager", "verifier", "auditor"}, http.HandlerFunc(s.dashboardSummary)))
-	mux.Handle("GET /api/v1/admin/complaints/review-queue", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.complaintReviewQueue)))
+	mux.Handle("GET /api/v1/admin/complaints/review-queue", s.withRoles([]string{"platform_admin", "case_manager", "privacy_officer", "auditor"}, http.HandlerFunc(s.complaintReviewQueue)))
 	mux.Handle("GET /api/v1/admin/complaints/{complaintID}", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.complaintDetail)))
 	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/status", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.updateComplaintStatus)))
 	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/contact", s.withRoles([]string{"platform_admin", "privacy_officer"}, http.HandlerFunc(s.viewComplaintContact)))

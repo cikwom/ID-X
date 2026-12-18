@@ -107,12 +107,37 @@
           <button class="tab active" role="tab" aria-selected="true" data-queue="agencies">Review agencies <span id="agency-count">0</span></button>
           <button class="tab" role="tab" aria-selected="false" data-queue="commands">Review commands <span id="command-count">0</span></button>
           <button class="tab" role="tab" aria-selected="false" data-queue="officers">Review officers <span id="officer-count">0</span></button>
+          <button class="tab complaint-tab" role="tab" aria-selected="false" data-queue="complaints">Complaint cases <span id="complaint-count">0</span></button>
           <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="agencies-publish">Publish agencies <span id="agency-publish-count">0</span></button>
           <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="commands-publish">Publish commands <span id="command-publish-count">0</span></button>
           <button class="tab publish-tab" role="tab" aria-selected="false" data-queue="officers-publish">Publish officers <span id="officer-publish-count">0</span></button>
         </div>
         <div id="queue-status" class="queue-status" role="status" aria-live="polite">Loading submissions…</div>
         <div id="queue-list" class="queue-list"></div>
+        <section id="complaint-workspace" class="complaint-workspace" hidden>
+          <div id="complaint-queue-status" class="queue-status" role="status" aria-live="polite">Loading complaint cases…</div>
+          <div id="complaint-queue-list" class="queue-list"></div>
+
+          <section id="complaint-detail-panel" class="complaint-panel" hidden aria-labelledby="complaint-detail-title">
+            <div class="section-title"><div><p class="eyebrow">RESTRICTED CASE DETAILS</p><h3 id="complaint-detail-title">Complaint details</h3></div><button id="close-complaint-detail" class="button button-outline" type="button">Close</button></div>
+            <div id="complaint-detail-content" class="complaint-detail-content"></div>
+          </section>
+
+          <section id="complaint-contact-panel" class="complaint-panel" hidden aria-labelledby="complaint-contact-title">
+            <div class="section-title"><div><p class="eyebrow">PRIVACY-OFFICER ACCESS</p><h3 id="complaint-contact-title">Confidential reporter contact</h3><p class="muted">Access is restricted and every reveal is audited. Do not copy or share details outside an authorised follow-up.</p></div><button id="close-complaint-contact" class="button button-outline" type="button">Close</button></div>
+            <form id="complaint-contact-form" class="contact-access-form">
+              <label>Reason for access<select name="reason_code" required><option value="">Choose a reason</option><option value="follow_up_requested">Reporter requested follow-up</option><option value="data_subject_request">Data subject request</option><option value="legal_request">Lawful legal request</option><option value="incident_response">Security incident response</option></select></label>
+              <button class="button button-primary" type="submit">Reveal contact details</button>
+              <p id="complaint-contact-status" class="form-status" role="status" aria-live="polite"></p>
+            </form>
+            <div id="complaint-contact-result" class="contact-result" hidden></div>
+          </section>
+
+          <section id="complaint-audit-panel" class="complaint-panel" hidden aria-labelledby="complaint-audit-title">
+            <div class="section-title"><div><p class="eyebrow">APPEND-ONLY ACCESS HISTORY</p><h3 id="complaint-audit-title">Complaint audit trail</h3></div><button id="close-complaint-audit" class="button button-outline" type="button">Close</button></div>
+            <div id="complaint-audit-content" class="audit-list"></div>
+          </section>
+        </section>
       </section>
       <aside class="workflow-note"><b>Two separate decisions protect the directory.</b> Verifiers approve or reject evidence independently. Only platform administrators and directory managers can publish verified records. Commands and officers become eligible only after their parent agency is published. Every publication action is recorded in the audit log.</aside>
     </section>

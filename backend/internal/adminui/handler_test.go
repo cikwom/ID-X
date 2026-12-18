@@ -16,9 +16,14 @@ func TestAdminAssetsAreServedWithSecurityHeaders(t *testing.T) {
 	}{
 		{"/admin", "text/html; charset=utf-8", "Administrator dashboard"},
 		{"/admin", "text/html; charset=utf-8", "Submit an officer record"},
+		{"/admin", "text/html; charset=utf-8", "Confidential reporter contact"},
+		{"/admin", "text/html; charset=utf-8", "Complaint cases"},
 		{"/admin.css", "text/css; charset=utf-8", ".stats-grid"},
+		{"/admin.css", "text/css; charset=utf-8", ".complaint-workspace"},
 		{"/admin.js", "text/javascript; charset=utf-8", "/api/v1/admin/dashboard/summary"},
 		{"/admin.js", "text/javascript; charset=utf-8", "/api/v1/admin/sources"},
+		{"/admin.js", "text/javascript; charset=utf-8", "/api/v1/admin/complaints/review-queue"},
+		{"/admin.js", "text/javascript; charset=utf-8", "privacy_officer"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.path, func(t *testing.T) {

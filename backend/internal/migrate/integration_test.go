@@ -538,6 +538,16 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if directoryQueue.Code != http.StatusForbidden {
 		t.Fatalf("directory manager must not access complaint queue, got %d", directoryQueue.Code)
 	}
+	privacyQueue := httptest.NewRecorder()
+	adminAPI.ServeHTTP(privacyQueue, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, privacySession, privacyCSRF))
+	if privacyQueue.Code != http.StatusOK {
+		t.Fatalf("privacy officer metadata queue returned %d: %s", privacyQueue.Code, privacyQueue.Body.String())
+	}
+	auditorQueue := httptest.NewRecorder()
+	adminAPI.ServeHTTP(auditorQueue, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, auditorSession, auditorCSRF))
+	if auditorQueue.Code != http.StatusOK {
+		t.Fatalf("auditor metadata queue returned %d: %s", auditorQueue.Code, auditorQueue.Body.String())
+	}
 
 	var confidentialID string
 	if err := db.QueryRowContext(ctx, "SELECT id::text FROM complaints WHERE case_reference_hash = $1", confidentialHash[:]).Scan(&confidentialID); err != nil {
