@@ -2,7 +2,9 @@
 ALTER TABLE complaints
     ADD COLUMN location_details_ciphertext BYTEA,
     ADD COLUMN witness_details_ciphertext BYTEA,
-    ADD COLUMN witness_consent_confirmed BOOLEAN NOT NULL DEFAULT FALSE,
+    ADD COLUMN witness_consent_confirmed BOOLEAN NOT NULL DEFAULT FALSE;
+
+ALTER TABLE complaints
     ADD CONSTRAINT complaints_witness_consent_check CHECK (witness_details_ciphertext IS NULL OR witness_consent_confirmed);
 
 COMMENT ON COLUMN complaints.location_details_ciphertext IS
