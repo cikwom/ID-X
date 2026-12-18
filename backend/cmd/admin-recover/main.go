@@ -79,13 +79,16 @@ func main() {
 	if _, err := tx.Exec("DELETE FROM admin_mfa_recovery_codes WHERE admin_user_id = $1::uuid", targetID); err != nil {
 		log.Fatal("administrator recovery codes could not be reset")
 	}
-	var revoked int
-	if err := tx.QueryRow(`
+	result, err := tx.Exec(`
 		UPDATE admin_sessions SET revoked_at = now()
 		WHERE admin_user_id = $1::uuid AND revoked_at IS NULL
-		RETURNING id
-	`, targetID).Scan(&revoked); err != nil && err.Error() != "sql: no rows in result set" {
+	`, targetID)
+	if err != nil {
 		log.Fatal("administrator sessions could not be revoked")
+	}
+	revoked, err := result.RowsAffected()
+	if err != nil {
+		log.Fatal("administrator revoked-session count unavailable")
 	}
 	metadata, _ := json.Marshal(map[string]any{"method": "operator_cli", "mfa_reset": true, "sessions_revoked": revoked})
 	if _, err := tx.Exec(`
