@@ -167,8 +167,18 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if keyVersion != complaints.KeyVersion {
+		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "case_key_version_unavailable", "failure", map[string]any{"key_version": keyVersion})
+		_ = s.audit(r, tx, user.ID, "complaint.case.view", "complaint", complaintID, "failure")
+		_ = tx.Commit()
 		writeError(w, http.StatusServiceUnavailable, "complaint_key_version_unavailable")
 		return
+	}
+	failDecryption := func(field string, cause error) {
+		s.logger.Error("complaint field decryption failed", "field", field, "error", cause)
+		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "case_decryption_failed", "failure", map[string]any{"field": field})
+		_ = s.audit(r, tx, user.ID, "complaint.case.view", "complaint", complaintID, "failure")
+		_ = tx.Commit()
+		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
 	}
 
 	decryptOptional := func(field string, ciphertext []byte) (string, error) {
@@ -187,44 +197,37 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		agency, err = decryptOptional("agency_label", agencyLabelCipher)
 	}
 	if err != nil {
-		s.logger.Error("complaint agency label decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("agency_label", err)
 		return
 	}
 	landmark, err := decryptOptional("landmark", landmarkCipher)
 	if err != nil {
-		s.logger.Error("complaint landmark decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("landmark", err)
 		return
 	}
 	officerName, err := decryptOptional("officer_name", officerNameCipher)
 	if err != nil {
-		s.logger.Error("complaint officer name decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("officer_name", err)
 		return
 	}
 	serviceNumber, err := decryptOptional("service_number", serviceNumberCipher)
 	if err != nil {
-		s.logger.Error("complaint service number decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("service_number", err)
 		return
 	}
 	officerDescription, err := decryptOptional("officer_description", officerDescriptionCipher)
 	if err != nil {
-		s.logger.Error("complaint officer description decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("officer_description", err)
 		return
 	}
 	unitVehicle, err := decryptOptional("unit_vehicle_details", unitVehicleCipher)
 	if err != nil {
-		s.logger.Error("complaint unit details decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("unit_vehicle_details", err)
 		return
 	}
 	narrative, err := s.complaintCipher.Decrypt(complaintID, "narrative", narrativeCipher)
 	if err != nil {
-		s.logger.Error("complaint narrative decryption failed", "error", err)
-		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
+		failDecryption("narrative", err)
 		return
 	}
 
@@ -379,12 +382,20 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 	var ciphertext []byte
 	var keyVersion int16
 	err = tx.QueryRowContext(r.Context(), `
-		SELECT c.reporter_mode, rc.contact_ciphertext, rc.encryption_key_version
+		SELECT c.reporter_mode, rc.contact_ciphertext, COALESCE(rc.encryption_key_version, 0)
 		FROM complaints c
 		LEFT JOIN complaint_reporter_contacts rc ON rc.complaint_id = c.id
 		WHERE c.id::text = $1
 	`, complaintID).Scan(&reporterMode, &ciphertext, &keyVersion)
-	if err == sql.ErrNoRows || (err == nil && (reporterMode != "confidential" || len(ciphertext) == 0)) {
+	if err == sql.ErrNoRows {
+		writeError(w, http.StatusNotFound, "contact_not_available")
+		return
+	}
+	if err == nil && (reporterMode != "confidential" || len(ciphertext) == 0) {
+		if auditErr := recordComplaintAudit(r, tx, complaintID, user.ID, "contact_access_denied", "denied", map[string]any{"reason_code": input.ReasonCode}); auditErr == nil {
+			_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "denied")
+			_ = tx.Commit()
+		}
 		writeError(w, http.StatusNotFound, "contact_not_available")
 		return
 	}
@@ -467,6 +478,7 @@ func (s *Server) complaintAuditTrail(w http.ResponseWriter, r *http.Request) {
 		LEFT JOIN admin_users u ON u.id = e.actor_admin_user_id
 		WHERE e.complaint_id = $1::uuid
 		ORDER BY e.created_at ASC, e.id ASC
+		LIMIT 500
 	`, complaintID)
 	if err != nil {
 		s.logger.Error("complaint audit trail query failed", "error", err)
