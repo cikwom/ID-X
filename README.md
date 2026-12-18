@@ -135,19 +135,21 @@ Do not launch public allegation pages or public officer misconduct rankings as p
 
 ## Current application prototype
 
-The first front-end slice is a static, mobile-responsive reporting experience built with plain HTML, CSS, and JavaScript:
+The front end is a static, mobile-responsive experience built with plain HTML, CSS, and JavaScript:
 
-- Landing page and safe-reporting explanation.
+- Landing page and safety guidance, with legal review still required.
 - Public officer directory search by published agency, state, LGA, command, and officer name; only verified and explicitly published records are displayed.
-- Identification choice: known, unavailable, or partial.
-- Nigeria agency selector and state / FCT list.
-- Encounter location, date/time, narrative, optional officer / vehicle details, and a disabled evidence-upload placeholder.
-- Anonymous or confidential choice with conditional contact fields.
-- Client-side required-field validation and an explicit prototype-only review preview.
+- Guided complaint form with known, partial, or unavailable officer identification.
+- Verified agency selector plus Other / not listed and Not sure choices.
+- Verified state/FCT and LGA selectors, with optional location fallback details.
+- Encounter location, landmark, date/time, encrypted road/checkpoint/station details, optional officer/vehicle information, and consent-confirmed encrypted witness details.
+- Anonymous or confidential reporting. Confidential contact is stored separately and access is restricted/audited.
+- Private case reference displayed only after the API confirms acceptance, plus a status lookup that sends the reference in a JSON POST body.
+- Evidence uploads remain disabled; ID-X does not yet refer reports to agencies.
 
-The public officer directory reads verified records from the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured yet.
+The public officer directory and complaint forms call the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured.
 
-**Important:** the browser report form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. A separate backend complaint API foundation exists but is disabled by default and is not connected to the form. No public live reporting service, case-review workspace, secure evidence storage, or verified referral integration is available. Do not use this prototype for a real complaint.
+**Important:** the complaint API remains disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` plus a valid 32-byte encryption key. While disabled, the form does not create a report or case reference. No live complaint has been submitted, no live database has been migrated, and no production deployment or legal/privacy review has been completed. The interface is not a substitute for emergency services or legal advice; do not enable public intake until the remaining security, operational, and qualified Nigerian legal/privacy reviews are complete.
 
 ## Stage 1 implementation progress
 
