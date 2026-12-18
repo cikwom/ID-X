@@ -29,3 +29,5 @@
 .directory-empty{padding:22px;background:#fff;border:1px dashed #cbd8ce;border-radius:10px;color:#5d6c62;font-size:12px}
 .directory-note{margin:18px 0 0;color:#7a877e;font-size:10px;line-height:1.6}
 @media(max-width:760px){.directory-filters{grid-template-columns:1fr}.directory-name-filter{grid-column:auto}.directory-results{grid-template-columns:1fr}.directory-actions{align-items:stretch;flex-direction:column}.directory-actions button{width:100%}}
+
+@media(max-width:760px){.site-header nav a.nav-directory{display:block;font-size:11px}.site-header nav{gap:10px}.nav-cta{padding:10px 12px;font-size:11px}}
