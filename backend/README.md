@@ -40,7 +40,7 @@ go test ./...
 go vet ./...
 ```
 
-PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables.
+PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables, then verifies encrypted anonymous/confidential intake and status-only lookup.
 
 GitHub Actions checks the public JavaScript syntax when root web assets change, and provisions a temporary PostgreSQL 16 service to run Go unit/integration tests plus `go vet` on backend, migration, or public asset changes.
 
@@ -100,8 +100,8 @@ See [the administrator access design](../docs/admin-access-design.md) for the pe
 Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events.
 
 The API exposes:
-- `POST /api/v1/complaints` — anonymous or confidential report intake, including reports where officer identification is unavailable or partial.
-- `GET /api/v1/complaints/{caseReference}/status` — status and public timeline only; never complaint narrative or reporter contact.
+- `POST /api/v1/complaints` — JSON anonymous/confidential report intake, including reports where officer identification is unavailable or partial.
+- `POST /api/v1/complaints/status` — JSON body containing the case reference; returns status and public timeline only. The reference is kept out of the URL and the response is marked no-store.
 
 The intake is **disabled by default**. To enable it for isolated local development, configure:
 - `ID_X_COMPLAINT_INTAKE_ENABLED=true`
@@ -120,7 +120,7 @@ $env:ID_X_COMPLAINT_INTAKE_ENABLED = "true"
 
 Never commit, log, or share this key. If intake is enabled without a valid key, API startup fails. The handler uses AES-256-GCM with complaint ID and field name bound as authenticated data. Confidential contact information is encrypted in a separate table. The raw case reference is returned once; only its SHA-256 hash is stored.
 
-The public report form is not yet connected to these endpoints. There is no case-handler workspace, contact-decryption workflow, distributed rate limiting, abuse review, evidence upload, or agency referral. Do not enable the endpoint for public/production use until these controls and qualified Nigerian privacy/legal review are complete. Anonymous reports are not advertised as absolutely untraceable; infrastructure logs may process connection metadata, and this API does not create a hidden identity lookup.
+The public report form is not yet connected to these endpoints. Both endpoints require `Content-Type: application/json` and reject unknown request fields. There is no case-handler workspace, contact-decryption workflow, distributed rate limiting, abuse review, evidence upload, or agency referral. Do not enable the endpoint for public/production use until these controls and qualified Nigerian privacy/legal review are complete. Anonymous reports are not advertised as absolutely untraceable; infrastructure logs may process connection metadata, and this API does not create a hidden identity lookup.
 
 ## Current limitations
 
