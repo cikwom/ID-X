@@ -278,6 +278,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	wrongContentType := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(wrongContentType, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
+	if wrongContentType.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("complaint intake must reject non-JSON content types, got %d", wrongContentType.Code)
+	}
 	anonymousResponse := httptest.NewRecorder()
 	complaintAPI.ServeHTTP(anonymousResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", anonymousBody))
 	if anonymousResponse.Code != http.StatusCreated {
