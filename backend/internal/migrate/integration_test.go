@@ -16,6 +16,7 @@ import (
 
 	_ "github.com/jackc/pgx/v5/stdlib"
 
+	"github.com/cikwom/id-x/backend/internal/adminauth"
 	"github.com/cikwom/id-x/backend/internal/httpapi"
 )
 
@@ -50,8 +51,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 4 {
-		t.Fatalf("expected four applied migrations, got %d", migrationCount)
+	if migrationCount != 5 {
+		t.Fatalf("expected five applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
@@ -481,6 +482,122 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	if sessionCount != 0 {
 		t.Fatalf("expected no bootstrap sessions, got %d", sessionCount)
+	}
+
+	// Scoped complaint roles separate case review from confidential-contact access.
+	t.Setenv("APP_ORIGIN", "https://id-x.test")
+	createAdminSession := func(role, email string) (string, string) {
+		t.Helper()
+		var adminID string
+		if err := db.QueryRowContext(ctx, `
+			INSERT INTO admin_users (email, password_hash, role)
+			VALUES ($1, $2, $3) RETURNING id::text
+		`, email, strings.Repeat("x", 40), role).Scan(&adminID); err != nil {
+			t.Fatalf("create %s administrator: %v", role, err)
+		}
+		sessionToken := "session-" + role
+		csrfToken := "csrf-" + role
+		sessionHash := sha256.Sum256([]byte(sessionToken))
+		csrfHash := sha256.Sum256([]byte(csrfToken))
+		if _, err := db.ExecContext(ctx, `
+			INSERT INTO admin_sessions (admin_user_id, token_hash, csrf_token_hash, expires_at)
+			VALUES ($1::uuid, $2, $3, now() + interval '1 hour')
+		`, adminID, sessionHash[:], csrfHash[:]); err != nil {
+			t.Fatalf("create %s admin session: %v", role, err)
+		}
+		return sessionToken, csrfToken
+	}
+	adminRequest := func(method, path string, body []byte, sessionToken, csrfToken string) *http.Request {
+		request := httptest.NewRequest(method, path, bytes.NewReader(body))
+		request.AddCookie(&http.Cookie{Name: "id_x_admin_session", Value: sessionToken})
+		request.AddCookie(&http.Cookie{Name: "id_x_admin_csrf", Value: csrfToken})
+		if method != http.MethodGet && method != http.MethodHead {
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Origin", "https://id-x.test")
+			request.Header.Set("X-ID-X-CSRF-Token", csrfToken)
+		}
+		return request
+	}
+	caseSession, caseCSRF := createAdminSession("case_manager", "case.manager@example.test")
+	privacySession, privacyCSRF := createAdminSession("privacy_officer", "privacy.officer@example.test")
+	auditorSession, auditorCSRF := createAdminSession("auditor", "audit.officer@example.test")
+	directorySession, directoryCSRF := createAdminSession("directory_manager", "directory.manager@example.test")
+	platformSession, platformCSRF := createAdminSession("platform_admin", "platform.admin@example.test")
+	adminAPI := adminauth.NewWithComplaintEncryptionKey(db, nil, testEncryptionKey)
+
+	queueResponse := httptest.NewRecorder()
+	adminAPI.ServeHTTP(queueResponse, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, caseSession, caseCSRF))
+	if queueResponse.Code != http.StatusOK {
+		t.Fatalf("case manager queue returned %d: %s", queueResponse.Code, queueResponse.Body.String())
+	}
+	if strings.Contains(queueResponse.Body.String(), anonymousReport["narrative"].(string)) || strings.Contains(queueResponse.Body.String(), "reporter@example.test") {
+		t.Fatal("complaint queue must not disclose narrative or reporter contact")
+	}
+	directoryQueue := httptest.NewRecorder()
+	adminAPI.ServeHTTP(directoryQueue, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, directorySession, directoryCSRF))
+	if directoryQueue.Code != http.StatusForbidden {
+		t.Fatalf("directory manager must not access complaint queue, got %d", directoryQueue.Code)
+	}
+
+	var confidentialID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM complaints WHERE case_reference_hash = $1", confidentialHash[:]).Scan(&confidentialID); err != nil {
+		t.Fatal(err)
+	}
+	caseDetail := httptest.NewRecorder()
+	adminAPI.ServeHTTP(caseDetail, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID, nil, caseSession, caseCSRF))
+	if caseDetail.Code != http.StatusOK {
+		t.Fatalf("case manager detail returned %d: %s", caseDetail.Code, caseDetail.Body.String())
+	}
+	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) || strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
+		t.Fatal("case detail must decrypt complaint content but never return confidential contact")
+	}
+	privacyDetail := httptest.NewRecorder()
+	adminAPI.ServeHTTP(privacyDetail, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID, nil, privacySession, privacyCSRF))
+	if privacyDetail.Code != http.StatusForbidden {
+		t.Fatalf("privacy officer must not access complaint narrative, got %d", privacyDetail.Code)
+	}
+
+	contactBody, _ := json.Marshal(map[string]string{"reason_code": "follow_up_requested"})
+	caseContact := httptest.NewRecorder()
+	adminAPI.ServeHTTP(caseContact, adminRequest(http.MethodPost, "/api/v1/admin/complaints/"+confidentialID+"/contact", contactBody, caseSession, caseCSRF))
+	if caseContact.Code != http.StatusForbidden {
+		t.Fatalf("case manager must not access reporter contact, got %d", caseContact.Code)
+	}
+	privacyContact := httptest.NewRecorder()
+	adminAPI.ServeHTTP(privacyContact, adminRequest(http.MethodPost, "/api/v1/admin/complaints/"+confidentialID+"/contact", contactBody, privacySession, privacyCSRF))
+	if privacyContact.Code != http.StatusOK || !strings.Contains(privacyContact.Body.String(), "reporter@example.test") || strings.Contains(privacyContact.Body.String(), confidentialReport["narrative"].(string)) {
+		t.Fatalf("privacy officer contact access failed or exposed excess data: %d %s", privacyContact.Code, privacyContact.Body.String())
+	}
+	platformContact := httptest.NewRecorder()
+	adminAPI.ServeHTTP(platformContact, adminRequest(http.MethodPost, "/api/v1/admin/complaints/"+confidentialID+"/contact", contactBody, platformSession, platformCSRF))
+	if platformContact.Code != http.StatusOK {
+		t.Fatalf("platform admin contact access returned %d: %s", platformContact.Code, platformContact.Body.String())
+	}
+
+	statusUpdateBody, _ := json.Marshal(map[string]string{
+		"status": "under_review",
+		"public_message": "Your report is being reviewed by ID-X. It has not been referred to an agency.",
+	})
+	adminStatus := httptest.NewRecorder()
+	adminAPI.ServeHTTP(adminStatus, adminRequest(http.MethodPost, "/api/v1/admin/complaints/"+anonymousID+"/status", statusUpdateBody, caseSession, caseCSRF))
+	if adminStatus.Code != http.StatusOK {
+		t.Fatalf("case manager status update returned %d: %s", adminStatus.Code, adminStatus.Body.String())
+	}
+	publicStatusAfterReview := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(publicStatusAfterReview, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", statusLookupBody))
+	if publicStatusAfterReview.Code != http.StatusOK || !strings.Contains(publicStatusAfterReview.Body.String(), "under_review") {
+		t.Fatalf("public case status did not reflect review: %d %s", publicStatusAfterReview.Code, publicStatusAfterReview.Body.String())
+	}
+
+	auditResponse := httptest.NewRecorder()
+	adminAPI.ServeHTTP(auditResponse, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID+"/audit", nil, auditorSession, auditorCSRF))
+	if auditResponse.Code != http.StatusOK || !strings.Contains(auditResponse.Body.String(), "contact_viewed") || !strings.Contains(auditResponse.Body.String(), "case_viewed") {
+		t.Fatalf("auditor could not inspect complaint access history: %d %s", auditResponse.Code, auditResponse.Body.String())
+	}
+	auditorDetail := httptest.NewRecorder()
+	adminAPI.ServeHTTP(auditorDetail, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID, nil, auditorSession, auditorCSRF))
+	if auditorDetail.Code != http.StatusForbidden {
+		t.Fatalf("auditor must not read complaint content, got %d", auditorDetail.Code)
 	}
 
 	if _, err := db.ExecContext(ctx, `
