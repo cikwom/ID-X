@@ -383,6 +383,27 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatal("complaint audit metadata must not contain reporter contact details")
 	}
 
+	var complaintStatusEventID int64
+	if err := db.QueryRowContext(ctx, `
+		SELECT id FROM complaint_status_events
+		WHERE complaint_id = (SELECT id FROM complaints WHERE case_reference_hash = $1)
+	`, anonymousHash[:]).Scan(&complaintStatusEventID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaint_status_events SET public_message = 'tampered' WHERE id = $1", complaintStatusEventID); err == nil {
+		t.Fatal("expected complaint status timeline updates to be rejected")
+	}
+	var complaintAuditEventID int64
+	if err := db.QueryRowContext(ctx, `
+		SELECT id FROM complaint_audit_events
+		WHERE complaint_id = (SELECT id FROM complaints WHERE case_reference_hash = $1)
+	`, anonymousHash[:]).Scan(&complaintAuditEventID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM complaint_audit_events WHERE id = $1", complaintAuditEventID); err == nil {
+		t.Fatal("expected complaint audit deletion to be rejected")
+	}
+
 	// Reject contact data on anonymous submissions and missing contact on confidential ones.
 	invalidAnonymous := map[string]any{
 		"reporter_mode": "anonymous", "agency_unknown": true,
