@@ -38,7 +38,7 @@ The migration is intended for PostgreSQL 15 or later and is stored at `database/
 
 ## Deliberate omissions
 
-This batch does not add real officer records, official command contact details, state/LGA seed data, authentication, a backend API, complaint submission, evidence storage, referrals or an agency portal. Those require separate implementation and authoritative data review.
+This batch does not add real officer records, official command contact details, authentication, complaint submission, evidence storage, referrals or an agency portal. The state/FCT and LGA reference hierarchy is now imported separately; see `docs/nigeria-jurisdiction-data.md`. Those require separate implementation and authoritative data review.
 
 The schema includes no reporter identity or complaint tables yet. Complaint data needs a separate privacy and access-control design so that reporter identity is not casually exposed to ordinary case handlers.
 
@@ -47,5 +47,4 @@ The schema includes no reporter identity or complaint tables yet. Complaint data
 1. Choose and scaffold the backend runtime and migration runner.
 2. Add authentication and role permissions for directory administrators and verifiers.
 3. Implement agency, command, jurisdiction and officer read/write APIs with safe public projections.
-4. Add reviewed Nigeria state/LGA reference data.
-5. Build the public directory search UI and administrative verification workflow.
+4. Build the public directory search UI and administrative verification workflow.
