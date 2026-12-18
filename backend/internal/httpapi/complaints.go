@@ -10,6 +10,7 @@ import (
 	"io"
 	"net/http"
 	"net/mail"
+	"mime"
 	"regexp"
 	"strings"
 	"time"
@@ -51,6 +52,8 @@ type complaintStatusEventResponse struct {
 }
 
 func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	if !s.complaintIntakeEnabled || s.complaintCipher == nil {
 		writeError(w, http.StatusServiceUnavailable, "complaint_intake_unavailable")
 		return
@@ -248,11 +251,30 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) getComplaintStatus(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "no-store")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	if !s.complaintIntakeEnabled || s.complaintCipher == nil {
 		writeError(w, http.StatusServiceUnavailable, "complaint_intake_unavailable")
 		return
 	}
-	caseReference := strings.TrimSpace(r.PathValue("caseReference"))
+	if !requireJSONRequest(w, r) {
+		return
+	}
+	r.Body = http.MaxBytesReader(w, r.Body, 2048)
+	decoder := json.NewDecoder(r.Body)
+	decoder.DisallowUnknownFields()
+	var request struct {
+		CaseReference string `json:"case_reference"`
+	}
+	if err := decoder.Decode(&request); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid_case_reference")
+		return
+	}
+	if err := decoder.Decode(&struct{}{}); err != io.EOF {
+		writeError(w, http.StatusBadRequest, "invalid_case_reference")
+		return
+	}
+	caseReference := strings.TrimSpace(request.CaseReference)
 	if !validCaseReference(caseReference) {
 		writeError(w, http.StatusNotFound, "case_not_found")
 		return
@@ -467,4 +489,13 @@ func newComplaintUUID() (string, error) {
 	random[6] = (random[6] & 0x0f) | 0x40
 	random[8] = (random[8] & 0x3f) | 0x80
 	return fmt.Sprintf("%x-%x-%x-%x-%x", random[:4], random[4:6], random[6:8], random[8:10], random[10:]), nil
+}
+
+func requireJSONRequest(w http.ResponseWriter, r *http.Request) bool {
+	mediaType, _, err := mime.ParseMediaType(r.Header.Get("Content-Type"))
+	if err != nil || mediaType != "application/json" {
+		writeError(w, http.StatusUnsupportedMediaType, "application_json_required")
+		return false
+	}
+	return true
 }
