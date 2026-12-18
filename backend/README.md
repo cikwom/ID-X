@@ -42,7 +42,7 @@ go vet ./...
 
 PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables.
 
-GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit and integration tests on backend or migration changes.
+GitHub Actions checks the public JavaScript syntax when root web assets change, and provisions a temporary PostgreSQL 16 service to run Go unit/integration tests plus `go vet` on backend, migration, or public asset changes.
 
 ## Endpoints
 
