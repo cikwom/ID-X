@@ -272,18 +272,16 @@ func (s *Server) updateComplaintStatus(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var input struct {
-		Status        string `json:"status"`
-		PublicMessage string `json:"public_message"`
+		Status string `json:"status"`
 	}
-	if !readComplaintAdminJSON(w, r, &input, 4096) {
+	if !readComplaintAdminJSON(w, r, &input, 2048) {
 		return
 	}
 	input.Status = strings.TrimSpace(strings.ToLower(input.Status))
-	input.PublicMessage = strings.TrimSpace(input.PublicMessage)
 	// Referral and outcome states remain unavailable until official delivery and
 	// confirmation workflows exist. The first case-review release can only mark
-	// a received report as under review by ID-X.
-	if input.Status != "under_review" || len([]rune(input.PublicMessage)) < 1 || len([]rune(input.PublicMessage)) > 500 {
+	// a received report as under review by ID-X, using a fixed safe message.
+	if input.Status != "under_review" {
 		writeError(w, http.StatusBadRequest, "invalid_complaint_status")
 		return
 	}
@@ -319,10 +317,11 @@ func (s *Server) updateComplaintStatus(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "complaint_status_update_failed")
 		return
 	}
+	const publicMessage = "Your report is being reviewed by ID-X. It has not been referred to an agency."
 	if _, err := tx.ExecContext(r.Context(), `
 		INSERT INTO complaint_status_events (complaint_id, status, visibility, public_message, actor_admin_user_id)
 		VALUES ($1::uuid, 'under_review', 'public', $2, $3::uuid)
-	`, complaintID, input.PublicMessage, user.ID); err != nil {
+	`, complaintID, publicMessage, user.ID); err != nil {
 		s.logger.Error("complaint status event insert failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "complaint_status_update_failed")
 		return
@@ -361,8 +360,7 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 	}
 	input.ReasonCode = strings.TrimSpace(strings.ToLower(input.ReasonCode))
 	if input.ReasonCode != "follow_up_requested" && input.ReasonCode != "data_subject_request" &&
-		input.ReasonCode != "legal_request" && input.ReasonCode != "incident_response" &&
-		input.ReasonCode != "other" {
+		input.ReasonCode != "legal_request" && input.ReasonCode != "incident_response" {
 		writeError(w, http.StatusBadRequest, "contact_access_reason_required")
 		return
 	}
