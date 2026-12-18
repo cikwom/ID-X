@@ -84,12 +84,14 @@ function fillSelect(select, items, placeholder, labelFor) {
 }
 
 async function loadDirectoryCommands() {
+  const agencyID = directoryAgency.value;
   fillSelect(directoryCommand, [], "All commands");
-  directoryCommand.disabled = !directoryAgency.value;
-  if (!directoryAgency.value) return;
+  directoryCommand.disabled = !agencyID;
+  if (!agencyID) return;
   directoryCommand.options[0].textContent = "Loading commands…";
   try {
-    const commands = await publicAPI("/api/v1/agencies/" + encodeURIComponent(directoryAgency.value) + "/commands");
+    const commands = await publicAPI("/api/v1/agencies/" + encodeURIComponent(agencyID) + "/commands");
+    if (directoryAgency.value !== agencyID) return;
     fillSelect(directoryCommand, commands, "All commands", item => item.name);
     directoryCommand.disabled = commands.length === 0;
     if (commands.length === 0) directoryCommand.options[0].textContent = "No published commands";
@@ -100,12 +102,14 @@ async function loadDirectoryCommands() {
 }
 
 async function loadDirectoryLGAs() {
+  const stateID = directoryState.value;
   fillSelect(directoryLGA, [], "All LGAs");
-  directoryLGA.disabled = !directoryState.value;
-  if (!directoryState.value) return;
+  directoryLGA.disabled = !stateID;
+  if (!stateID) return;
   directoryLGA.options[0].textContent = "Loading LGAs…";
   try {
-    const lgas = await publicAPI("/api/v1/jurisdictions/states/" + encodeURIComponent(directoryState.value) + "/lgas");
+    const lgas = await publicAPI("/api/v1/jurisdictions/states/" + encodeURIComponent(stateID) + "/lgas");
+    if (directoryState.value !== stateID) return;
     fillSelect(directoryLGA, lgas, "All LGAs", item => item.name);
     directoryLGA.disabled = lgas.length === 0;
     if (lgas.length === 0) directoryLGA.options[0].textContent = "No LGAs available";
@@ -217,9 +221,12 @@ async function initialiseDirectory() {
     ]);
     fillSelect(directoryAgency, agencies, "All published agencies", item => item.acronym ? item.name + " (" + item.acronym + ")" : item.name);
     fillSelect(directoryState, states, "All states / FCT", item => item.name);
-    directoryStatus.textContent = agencies.length
-      ? "Search the verified directory. Only approved and published officer records are shown."
-      : "The geography filters are ready. No agencies or officer records have been published yet.";
+    if (agencies.length === 0) {
+      directoryStatus.textContent = "No agencies or officer records have been published yet. The directory will populate only after independent verification and publication.";
+      renderDirectoryResults([]);
+      return;
+    }
+    directoryStatus.textContent = "Search the verified directory. Only approved and published officer records are shown.";
     await searchDirectory();
   } catch {
     directoryStatus.textContent = "Directory filters could not be loaded. Please try again later.";
