@@ -186,15 +186,18 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Generate a high-entropy case reference, store only its hash, and provide a status-only lookup that does not reveal complaint content.
 - [x] Keep complaint intake disabled by default; enabling it requires a separate environment flag and a 32-byte encryption key.
 - [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
-- [ ] Build role-restricted case review and separately audited access to confidential contact details.
+- [x] Add role-restricted case review, separately audited confidential-contact access, and append-only case access history.
+- [ ] Add the complaint workspace to the administrator dashboard; the APIs are implemented but the browser UI is not yet connected.
+- [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
 - [ ] Add distributed rate limiting, abuse controls, privacy/retention review, private evidence storage, and verified agency referral before live use.
 
 The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup; any future abuse fingerprinting must be disclosed and have an approved retention/access policy. See [the complaint intake design](docs/complaint-intake-design.md).
 
 ## Next implementation sequence
 
-1. Connect the public report form to the gated API, add private case-reference/status screens, and build role-restricted case review and contact-access auditing.
-2. Add MFA, account recovery, distributed rate limiting, private evidence storage, and independent security review before live use.
+1. Add the complaint case workspace to `/admin`, with role-aware navigation for case managers, privacy officers, and auditors.
+2. Connect the public report form to the gated API and add the reporter's private case-reference/status screens.
+3. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
 

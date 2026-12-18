@@ -33,7 +33,7 @@ func main() {
 	defer db.Close()
 
 	root := http.NewServeMux()
-	root.Handle("/api/v1/admin/", adminauth.New(db, logger))
+	root.Handle("/api/v1/admin/", adminauth.NewWithComplaintEncryptionKey(db, logger, cfg.ComplaintEncryptionKey))
 	adminUI := adminui.New()
 	root.Handle("/admin", adminUI)
 	root.Handle("/admin.css", adminUI)

@@ -77,7 +77,7 @@ Publication queues include only verified records whose supporting source has bee
 
 Migration `0002_admin_access_foundation.sql` adds administrator accounts, opaque session-token digests, and append-only audit-event storage. It deliberately creates **no default administrator** and exposes no public sign-up route.
 
-The initial role vocabulary is `platform_admin`, `directory_manager`, `verifier`, and `auditor`. The API now provides administrator login, logout, session lookup, Argon2id password verification, opaque random sessions (only SHA-256 token digests are stored), strict SameSite cookies, Origin checks, CSRF double-submit validation backed by the stored CSRF digest, database-backed failed-login lockout, and a reusable deny-by-default role middleware. Audit inserts are part of the login transaction.
+The role vocabulary is `platform_admin`, `directory_manager`, `verifier`, `auditor`, `case_manager`, and `privacy_officer`. `case_manager` can review complaint content and move a received case into ID-X review, but cannot read reporter contact details. `privacy_officer` can access confidential contact details only with a recorded reason. `auditor` can inspect complaint access history without reading complaint content. The API now provides administrator login, logout, session lookup, Argon2id password verification, opaque random sessions (only SHA-256 token digests are stored), strict SameSite cookies, Origin checks, CSRF double-submit validation backed by the stored CSRF digest, database-backed failed-login lockout, and a reusable deny-by-default role middleware. Audit inserts are part of the login transaction.
 
 There is no public administrator sign-up. After applying migrations to a dedicated development database, provision the first administrator exactly once from the backend directory:
 
@@ -88,9 +88,23 @@ go run ./cmd/admin-bootstrap
 go run ./cmd/api
 ```
 
+
+Additional scoped administrators are provisioned by an operator from the backend directory. The command requires an existing active platform administrator as the recorded creator:
+
+```powershell
+$env:ADMIN_PROVISIONED_BY_EMAIL="admin@example.org"
+$env:ADMIN_EMAIL="case.manager@example.org"
+$env:ADMIN_PASSWORD="a-long-unique-password"
+$env:ADMIN_ROLE="case_manager"
+go run ./cmd/admin-provision
+Remove-Item Env:ADMIN_PASSWORD
+```
+
+`ADMIN_ROLE` may be `directory_manager`, `verifier`, `auditor`, `case_manager`, or `privacy_officer`; the CLI cannot create another `platform_admin`. It records the provisioning action in the admin audit log. This is an operator-only command: access to `DATABASE_URL` is privileged, and credentials must be delivered through an approved secure channel. There is not yet an administrator account-management UI or account-recovery flow.
+
 Set `APP_ORIGIN` to the exact browser origin (for example `https://id-x.example.org`). Secure cookies are enabled by default. For local HTTP-only development, explicitly set `AUTH_COOKIE_SECURE=false`; never do this in production. The bootstrap command refuses to run if any administrator already exists and writes an audit event.
 
-Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin. Role-protected agency, command, and officer submission/review/publication endpoints are available under `/api/v1/admin/`. The dashboard summary is available at `GET /api/v1/admin/dashboard/summary`.
+Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /api/v1/admin/me`. Login returns the CSRF header name; state-changing requests must send the readable CSRF cookie value in `X-ID-X-CSRF-Token` and the exact configured Origin. Role-protected agency, command, and officer submission/review/publication endpoints are available under `/api/v1/admin/`. The dashboard summary is available at `GET /api/v1/admin/dashboard/summary`. Complaint administration endpoints are `GET /api/v1/admin/complaints/review-queue`, `GET /api/v1/admin/complaints/{complaintID}`, `POST /api/v1/admin/complaints/{complaintID}/status`, `POST /api/v1/admin/complaints/{complaintID}/contact`, and `GET /api/v1/admin/complaints/{complaintID}/audit`. The case review API is not yet connected to the `/admin` browser dashboard.
 
 See [the administrator access design](../docs/admin-access-design.md) for the permission model and remaining security requirements.
 
