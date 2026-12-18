@@ -1,6 +1,9 @@
 package config
 
-import "testing"
+import (
+	"encoding/base64"
+	"testing"
+)
 
 func TestLoadRequiresDatabaseURL(t *testing.T) {
 	t.Setenv("DATABASE_URL", "")
@@ -19,5 +22,40 @@ func TestLoadUsesDefaultPort(t *testing.T) {
 	}
 	if cfg.Port != "8080" {
 		t.Fatalf("expected default port 8080, got %q", cfg.Port)
+	}
+}
+
+func TestLoadComplaintEncryptionKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("PORT", "")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
+
+	cfg, err := Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(cfg.ComplaintEncryptionKey) != 0 {
+		t.Fatal("complaint encryption key should be optional for directory-only operation")
+	}
+
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i)
+	}
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(cfg.ComplaintEncryptionKey) != string(key) {
+		t.Fatal("decoded complaint encryption key does not match")
+	}
+}
+
+func TestLoadRejectsInvalidComplaintEncryptionKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "not-base64!")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected invalid complaint encryption key to be rejected")
 	}
 }
