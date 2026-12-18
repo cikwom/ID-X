@@ -71,7 +71,7 @@ Confidential reporters must choose a preferred contact method and provide that e
 
 The raw case reference is displayed only after a successful server response and is not placed in a URL or browser storage. The status form sends it in the POST body and displays only status/public messages. Evidence uploads remain disabled. The API remains disabled by default; if the server returns an unavailable response, the UI states that no report was accepted. A network failure after submission cannot always establish whether the server committed the report, so the UI warns against immediate resubmission.
 
-## 6. Role-restricted case review and contact access
+## 5. Role-restricted case review and contact access
 
 Migration `0005_complaint_admin_roles.sql` adds three narrowly scoped roles to the existing administrator role set:
 
@@ -95,7 +95,7 @@ Case views, queue views, status changes, contact access/denials, and audit-trail
 
 Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
 
-## 7. Encryption and key management
+## 6. Encryption and key management
 
 - Use authenticated encryption (AES-256-GCM) for complaint fields and confidential contact payloads.
 - Use unique random nonces and bind ciphertext to the complaint ID and field name as authenticated additional data.
@@ -105,19 +105,19 @@ Additional scoped administrator accounts are provisioned through the operator-on
 - Do not log request bodies, decrypted fields, case references, contact details, or evidence.
 - Key rotation and recovery must be documented and tested before live use. Losing the key can make confidential data permanently unreadable.
 
-## 8. Abuse, anonymity, and fairness
+## 7. Abuse, anonymity, and fairness
 
 The platform must not claim that anonymous reports are impossible to trace. It must also not create a secret identity backdoor. False-report handling should use human review, documented reasons, rate/duplicate signals, and a fair correction process. A report must not be rejected or publicly labelled false solely because an officer disputes it.
 
 Before live use, the platform needs rate limiting that works across instances, abuse monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
-## 9. Evidence and referrals are intentionally deferred
+## 8. Evidence and referrals are intentionally deferred
 
 This migration does not add file uploads or public evidence URLs. Evidence upload must wait until private object storage, file-type/size validation, malware scanning, encryption, access auditing, retention/deletion, and incident response are implemented.
 
 This migration does not notify or refer cases to agencies. Referral requires verified official destinations, authorised case handlers, secure outbound records, delivery/acknowledgement tracking, and a process to correct misrouted reports. ID-X must not claim that an agency has received a report unless delivery is confirmed.
 
-## 10. Required work before live use
+## 9. Required work before live use
 
 - [x] Implement application encryption and fail-closed key configuration.
 - [x] Implement strict request validation and a feature-gated public intake endpoint.
