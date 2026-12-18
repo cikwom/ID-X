@@ -83,13 +83,25 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 	}
 
 	if input.AgencyID != "" {
-		if !s.isPublishedAgency(r, input.AgencyID) {
+		valid, err := s.isPublishedAgency(r, input.AgencyID)
+		if err != nil {
+			s.logger.Error("complaint agency validation unavailable", "error", err)
+			writeError(w, http.StatusServiceUnavailable, "directory_validation_unavailable")
+			return
+		}
+		if !valid {
 			writeError(w, http.StatusBadRequest, "invalid_agency")
 			return
 		}
 	}
 	if input.JurisdictionID != "" {
-		if !s.isVerifiedJurisdiction(r, input.JurisdictionID) {
+		valid, err := s.isVerifiedJurisdiction(r, input.JurisdictionID)
+		if err != nil {
+			s.logger.Error("complaint jurisdiction validation unavailable", "error", err)
+			writeError(w, http.StatusServiceUnavailable, "directory_validation_unavailable")
+			return
+		}
+		if !valid {
 			writeError(w, http.StatusBadRequest, "invalid_jurisdiction")
 			return
 		}
@@ -435,7 +447,7 @@ func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool
 	return encounterDate, approximateTime, true
 }
 
-func (s *Server) isPublishedAgency(r *http.Request, agencyID string) bool {
+func (s *Server) isPublishedAgency(r *http.Request, agencyID string) (bool, error) {
 	var exists bool
 	err := s.db.QueryRowContext(r.Context(), `
 		SELECT EXISTS (
@@ -446,10 +458,10 @@ func (s *Server) isPublishedAgency(r *http.Request, agencyID string) bool {
 			  AND a.is_enabled = TRUE
 		)
 	`, agencyID).Scan(&exists)
-	return err == nil && exists
+	return exists, err
 }
 
-func (s *Server) isVerifiedJurisdiction(r *http.Request, jurisdictionID string) bool {
+func (s *Server) isVerifiedJurisdiction(r *http.Request, jurisdictionID string) (bool, error) {
 	var exists bool
 	err := s.db.QueryRowContext(r.Context(), `
 		SELECT EXISTS (
@@ -461,7 +473,7 @@ func (s *Server) isVerifiedJurisdiction(r *http.Request, jurisdictionID string) 
 			  AND j.verification_status = 'verified'
 		)
 	`, jurisdictionID).Scan(&exists)
-	return err == nil && exists
+	return exists, err
 }
 
 func runeLength(value string) int {
