@@ -403,6 +403,9 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if keyVersion != complaints.KeyVersion {
+		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "contact_key_version_unavailable", "failure", map[string]any{"reason_code": input.ReasonCode, "key_version": keyVersion})
+		_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "failure")
+		_ = tx.Commit()
 		writeError(w, http.StatusServiceUnavailable, "complaint_key_version_unavailable")
 		return
 	}
@@ -423,6 +426,9 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.Unmarshal([]byte(plaintext), &contact); err != nil {
 		s.logger.Error("complaint contact payload invalid", "error", err)
+		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "contact_payload_invalid", "failure", map[string]any{"reason_code": input.ReasonCode})
+		_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "failure")
+		_ = tx.Commit()
 		writeError(w, http.StatusInternalServerError, "contact_access_failed")
 		return
 	}
