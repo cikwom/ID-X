@@ -179,10 +179,22 @@ The administrator schema is now backed by initial login/session endpoints and a 
 
 See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sources, scope limits, and the legal-review checklist. This guide is not lawyer-approved.
 
+## Stage 3 implementation progress
+
+- [x] Add a complaint schema with encrypted narrative/officer/landmark fields, a separate confidential-contact table, case status events, and append-only complaint audit events.
+- [x] Add a gated complaint intake API for anonymous and confidential reports, including reports where officer identification is unavailable or partial.
+- [x] Generate a high-entropy case reference, store only its hash, and provide a status-only lookup that does not reveal complaint content.
+- [x] Keep complaint intake disabled by default; enabling it requires a separate environment flag and a 32-byte encryption key.
+- [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
+- [ ] Build role-restricted case review and separately audited access to confidential contact details.
+- [ ] Add distributed rate limiting, abuse controls, privacy/retention review, private evidence storage, and verified agency referral before live use.
+
+The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup; any future abuse fingerprinting must be disclosed and have an approved retention/access policy. See [the complaint intake design](docs/complaint-intake-design.md).
+
 ## Next implementation sequence
 
-1. Build secure complaint intake and private case tracking, including the unidentified-officer report path; keep legal review as a pre-live requirement.
-2. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
+1. Connect the public report form to the gated API, add private case-reference/status screens, and build role-restricted case review and contact-access auditing.
+2. Add MFA, account recovery, distributed rate limiting, private evidence storage, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
 
