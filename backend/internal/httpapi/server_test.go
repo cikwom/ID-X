@@ -30,3 +30,13 @@ func TestOfficerSearchRejectsLongNameQuery(t *testing.T) {
 		t.Fatalf("expected %d for an overlong search, got %d", http.StatusBadRequest, recorder.Code)
 	}
 }
+
+func TestComplaintIntakeIsDisabledByDefault(t *testing.T) {
+	handler := New(nil, nil)
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", strings.NewReader("{}")))
+
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("expected complaint intake to be disabled by default, got %d", recorder.Code)
+	}
+}

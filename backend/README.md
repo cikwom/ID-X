@@ -1,6 +1,6 @@
 # ID-X Go API
 
-This service is the first backend slice for the Stage 1 public directory. It currently exposes read-only directory endpoints; it does not create or edit directory records, accept complaints, upload evidence, or contact agencies.
+This service provides the Stage 1 public directory API and a feature-gated complaint-intake API foundation. Directory endpoints are read-only; complaint intake is disabled by default and is not yet connected to the public report form. No evidence upload or agency referral is implemented.
 
 ## Requirements
 
@@ -40,7 +40,7 @@ go test ./...
 go vet ./...
 ```
 
-PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables.
+PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state, administrator access constraints, encrypted anonymous/confidential complaint intake, and status-only case lookup. The test database must be disposable: the migration test expects a fresh database and creates project tables, then verifies encrypted anonymous/confidential intake and status-only lookup.
 
 GitHub Actions checks the public JavaScript syntax when root web assets change, and provisions a temporary PostgreSQL 16 service to run Go unit/integration tests plus `go vet` on backend, migration, or public asset changes.
 
@@ -94,9 +94,37 @@ Endpoints: `POST /api/v1/admin/login`, `POST /api/v1/admin/logout`, and `GET /ap
 
 See [the administrator access design](../docs/admin-access-design.md) for the permission model and remaining security requirements.
 
+
+## Complaint intake foundation
+
+Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events.
+
+The API exposes:
+- `POST /api/v1/complaints` — JSON anonymous/confidential report intake, including reports where officer identification is unavailable or partial.
+- `POST /api/v1/complaints/status` — JSON body containing the case reference; returns status and public timeline only. The reference is kept out of the URL and the response is marked no-store.
+
+The intake is **disabled by default**. To enable it for isolated local development, configure:
+- `ID_X_COMPLAINT_INTAKE_ENABLED=true`
+- `ID_X_COMPLAINT_ENCRYPTION_KEY` — base64-encoded 32-byte AES-256 key material.
+
+Example PowerShell key generation for a local test session:
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [System.Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+$env:ID_X_COMPLAINT_ENCRYPTION_KEY = [Convert]::ToBase64String($bytes)
+$rng.Dispose()
+$env:ID_X_COMPLAINT_INTAKE_ENABLED = "true"
+```
+
+Never commit, log, or share this key. If intake is enabled without a valid key, API startup fails. The handler uses AES-256-GCM with complaint ID and field name bound as authenticated data. Confidential contact information is encrypted in a separate table. The raw case reference is returned once; only its SHA-256 hash is stored.
+
+The public report form is not yet connected to these endpoints. Both endpoints require `Content-Type: application/json` and reject unknown request fields. There is no case-handler workspace, contact-decryption workflow, distributed rate limiting, abuse review, evidence upload, or agency referral. Do not enable the endpoint for public/production use until these controls and qualified Nigerian privacy/legal review are complete. Anonymous reports are not advertised as absolutely untraceable; infrastructure logs may process connection metadata, and this API does not create a hidden identity lookup.
+
 ## Current limitations
 
 - Public directory endpoints remain read-only; administrative writes are role-protected and audited.
 - Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. The browser-based administrator dashboard is available at `/admin`; verified-but-unpublished queue endpoints and publication controls, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
-- The API does not accept or process complaints.
+- The complaint API foundation is implemented but disabled by default; the public form is not connected, and no case-handler workspace, rate limiting, evidence upload, or agency referral exists.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.

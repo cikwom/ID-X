@@ -32,7 +32,7 @@ The intended system is divided into the following logical areas:
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
 | Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
 | Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
-| Complaint intake and case tracking | Not implemented in the backend. The report preview does not submit or save reports; a separate encounter-note tool only downloads a local text file. |
+| Complaint intake and case tracking | Gated backend intake and status-only lookup are implemented but disabled by default. The public report preview is not connected; no case-handler workspace, evidence storage, or agency referral exists. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
 | Agency referral and outcomes | Not implemented as a live integration. |
 | Production deployment | Not performed. No live user database has been migrated and no live data testing has taken place. |
@@ -102,23 +102,19 @@ The server, not the browser, is authoritative for permissions. Hiding a button i
 
 ### 4.3 Citizen encounter and complaint journeys
 
-The public page now includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional / agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
+The public page includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional/agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
 
-The citizen-facing prototype includes a guided report preview with known/unavailable/partial officer identification, agency and location details, encounter narrative, optional evidence selection, and anonymous/confidential choices.
+The browser report form remains a **preview only**. It does not call the complaint API, submit a report, create a case reference, or contact an agency. Evidence selection is disabled until private storage, malware scanning, and access controls are ready.
 
-This is currently a **non-submitting prototype**. It does not create a report, upload a file, generate a case reference, or contact an agency.
+The backend exposes a feature-gated complaint API:
+- `POST /api/v1/complaints` accepts anonymous or confidential reports, including cases where officer identification is unavailable or partial.
+- `POST /api/v1/complaints/status` accepts the case reference in a JSON body (not a URL) and returns only the current status and public status events.
 
-The target complaint architecture will be implemented separately from the public directory:
+The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` plus a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`. It validates selected agencies and jurisdictions against verified/published reference data. Narrative, officer details, landmark, alternate agency labels, and confidential contact data are AES-256-GCM encrypted; contact data is stored separately. The raw, high-entropy case reference is returned once; only its SHA-256 hash is stored. Responses are marked no-store.
 
-- Validate and accept a report without requiring an officer name or service number.
-- Capture agency (including “not sure”), state, LGA, landmark, encounter location/type, date and approximate time, and narrative.
-- Accept optional officer description, unit/vehicle details, witness information with consent, and evidence.
-- Separate confidential reporter contact data from ordinary case content and restrict access to it.
-- Issue a private case reference and maintain an auditable status timeline.
-- Support controlled referral to an appropriate agency or authorised oversight body.
-- Apply proportionate duplicate, abuse, and threat review without treating an allegation as established fact.
+The anonymous path does not request contact details and does not create a confidential-contact row. Anonymous reporting is not promised to be absolutely untraceable because infrastructure may process connection metadata. The application does not store raw IP addresses or create a hidden identity lookup. Any future abuse fingerprinting must be disclosed and have an approved retention/access policy.
 
-Anonymous reporting must not be described as absolutely untraceable. Before submission, the product must explain the technical/security metadata collected, its purpose, retention, access, and legally authorised disclosure limits. No informal identity lookup or disclosure is permitted.
+Remaining work includes connecting the public form, implementing role-restricted case review and separately audited contact access, adding distributed rate limiting and abuse controls, and building secure evidence storage and verified agency referral. The API is not ready for public/production use.
 
 ### 4.4 Evidence handling (planned)
 
@@ -133,7 +129,7 @@ Evidence upload is not implemented. When designed, it must use private storage a
 
 ## 5. Data architecture and integrity
 
-PostgreSQL is the source of truth for implemented backend data. Schema changes are delivered as ordered SQL migration files.
+PostgreSQL is the source of truth for implemented backend data. Schema changes are delivered as ordered SQL migration files, including `0004_complaint_intake_foundation.sql` for encrypted complaint records and status/audit history.
 
 The migration runner:
 
@@ -162,7 +158,7 @@ Implemented administrator controls include:
 - Transactional audit events for relevant administrative operations.
 - No default administrator and no public administrator registration; initial provisioning is a one-time CLI operation.
 
-These controls are an implementation foundation, not a completed production security review. Outstanding work includes MFA, account recovery, session-management/revocation workflows, distributed rate limiting, stronger operational alerting, independent security testing, and reviewed backup/restore and incident-response procedures.
+Complaint fields are encrypted at application level with AES-256-GCM when the gated intake is enabled; missing keys fail closed. These controls are an implementation foundation, not a completed production security review. Outstanding work includes MFA, account recovery, session-management/revocation workflows, distributed rate limiting, stronger operational alerting, independent security testing, and reviewed backup/restore and incident-response procedures.
 
 Secrets and credentials must be supplied through environment configuration or a secrets manager, never committed to the repository. Use a dedicated disposable development database for local migration and integration testing.
 
@@ -213,7 +209,7 @@ No live database migration, production deployment, or live complaint testing has
 
 1. **Stage 1 directory foundations are implemented:** verified jurisdiction reference data, public search/filtering by agency, state, LGA, command, and officer name, plus administrator verification and publication workflows.
 2. **Stage 2 citizen protection:** a draft safety guide and local-only post-event note download are implemented; qualified Nigerian legal review and agency-specific law checks remain mandatory before live use.
-3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
+3. **Stage 3 complaint management:** the encrypted, feature-gated intake and status-only reference lookup are implemented. Next: connect the public form, add role-restricted case review/contact access, distributed rate limiting, private evidence handling, and controlled referral.
 4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.
 5. **Before live use:** complete MFA, account recovery, distributed rate limiting, operational controls, backup/restore drills, independent security review, and qualified Nigerian legal/privacy review.
 
