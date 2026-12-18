@@ -262,7 +262,15 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 		JOIN agencies a ON a.id = o.agency_id
 		JOIN directory_sources officer_src ON officer_src.id = o.source_id AND officer_src.review_status = 'approved'
 		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
-		LEFT JOIN agency_commands c ON c.id = o.command_id
+		LEFT JOIN agency_commands c
+		  ON c.id = o.command_id
+		 AND c.is_enabled = TRUE
+		 AND c.verification_status = 'verified'
+		 AND EXISTS (
+		   SELECT 1 FROM directory_sources command_source
+		   WHERE command_source.id = c.source_id
+		     AND command_source.review_status = 'approved'
+		 )
 		LEFT JOIN jurisdictions j
 		  ON j.id = o.jurisdiction_id
 		 AND j.verification_status = 'verified'
