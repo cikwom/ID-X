@@ -50,9 +50,9 @@ No officer identity is required. The unidentified-officer path must accept an un
 
 ## 4. Case reference and status access
 
-The submission API generates a cryptographically random, high-entropy case reference. The raw reference is returned once to the reporter; only a SHA-256 hash and a short non-secret hint are stored. The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` and a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`.
+The submission API generates a cryptographically random, high-entropy case reference. The raw reference is returned once to the reporter; only a SHA-256 hash and a short non-secret hint are stored. Both intake and status endpoints require JSON content type, reject unknown fields, and mark responses `Cache-Control: no-store`. The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` and a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`.
 
-The public status endpoint accepts the reference as a bearer secret and returns only:
+The public status endpoint accepts the reference as a bearer secret in a JSON POST body at `POST /api/v1/complaints/status` (not in the URL, where access logs and referrers may expose it) and returns only:
 
 - Current status.
 - Public status events and timestamps.
@@ -88,7 +88,7 @@ This migration does not notify or refer cases to agencies. Referral requires ver
 
 - [x] Implement application encryption and fail-closed key configuration.
 - [x] Implement strict request validation and a feature-gated public intake endpoint.
-- [x] Implement random case references and a minimal public status lookup.
+- [x] Implement random case references and a minimal public status lookup using a POST body so the bearer reference is not placed in the URL.
 - [ ] Add rate limiting, abuse controls, idempotency, and safe error handling.
 - [ ] Create role-restricted case review and separately authorised contact access.
 - [ ] Audit every view, decrypt, export, status change, and referral.
