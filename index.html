@@ -12,31 +12,31 @@
 <body>
   <header class="site-header">
     <a class="brand" href="#" aria-label="ID-X home"><span class="brand-mark">ID</span><span>ID-X<small>PUBLIC ACCOUNTABILITY</small></span></a>
-    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a class="nav-directory" href="#directory">Find an officer</a><a href="#safety">Your safety</a><a class="nav-cta" href="#report">Report an encounter</a></nav>
+    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a class="nav-directory" href="#directory">Find an officer</a><a href="#safety">Your safety</a><a class="nav-cta" href="#encounter-log">Private notes</a></nav>
   </header>
 
   <main>
     <section class="hero">
       <div class="hero-copy">
         <p class="eyebrow"><span></span> CITIZEN REPORTING · NIGERIA</p>
-        <h1>You can report an encounter <em>without knowing the officer’s name.</em></h1>
-        <p class="hero-lede">No visible name tag? No service number? You can still document what happened. Share the details you safely remember and ID-X can help route the complaint to the relevant institution.</p>
-        <a class="primary-link" href="#report">Start a report <span aria-hidden="true">↗</span></a>
+        <h1>You can document an encounter <em>without knowing the officer’s name.</em></h1>
+        <p class="hero-lede">No visible name tag? No service number? You can still document what happened. Use the private note tool to download a copy. Secure complaint submission and agency referral are still being built.</p>
+        <a class="primary-link" href="#encounter-log">Write a private note <span aria-hidden="true">↗</span></a>
         <p class="micro-note">You do not need to confront an officer or collect personal information to continue.</p>
       </div>
       <aside class="hero-panel" aria-label="Reporting principles">
-        <div class="panel-top"><span class="pulse"></span> YOUR REPORT, YOUR CHOICE</div>
-        <div class="panel-stat"><strong>01</strong><div><b>Report with or without ID</b><small>Officer identification is optional.</small></div></div>
-        <div class="panel-stat"><strong>02</strong><div><b>Choose your privacy level</b><small>Anonymous or confidential reporting.</small></div></div>
+        <div class="panel-top"><span class="pulse"></span> YOUR SAFETY COMES FIRST</div>
+        <div class="panel-stat"><strong>01</strong><div><b>Document with or without ID</b><small>Officer identification is optional.</small></div></div>
+        <div class="panel-stat"><strong>02</strong><div><b>Prepare details safely</b><small>No need to collect more evidence.</small></div></div>
         <div class="panel-stat"><strong>03</strong><div><b>Keep the process fair</b><small>An allegation is not a finding of guilt.</small></div></div>
         <div class="flag-rule"><i></i><i></i><i></i></div>
       </aside>
     </section>
 
     <section class="trust-strip" id="how-it-works">
-      <div><span>01 / DOCUMENT</span><b>Tell us what you remember</b></div>
-      <div><span>02 / ROUTE</span><b>Identify the relevant command</b></div>
-      <div><span>03 / ACCOUNT</span><b>Track acknowledgement and updates</b></div>
+      <div><span>01 / DOCUMENT</span><b>Record what you safely remember</b></div>
+      <div><span>02 / VERIFY</span><b>Only verified directory records are public</b></div>
+      <div><span>03 / FOLLOW UP</span><b>Use appropriate official channels</b></div>
     </section>
 
 
@@ -75,8 +75,8 @@
     </section>
 
     <section class="report-section" id="report">
-      <div class="section-heading"><div><p class="eyebrow">SECURE REPORTING FLOW · PREVIEW</p><h2>Report an officer or encounter</h2></div><span class="step-count">YOUR DETAILS · STEP 1 OF 3</span></div>
-      <div class="notice"><span aria-hidden="true">ⓘ</span><p><b>Identification is not required.</b> If the officer’s name or service number was hidden, refused, or unreadable, select “No”. You can submit the information you have.</p></div>
+      <div class="section-heading"><div><p class="eyebrow">REPORT FORM · PREVIEW ONLY</p><h2>Prepare an encounter report</h2></div><span class="step-count">NOT SUBMITTED</span></div>
+      <div class="notice"><span aria-hidden="true">ⓘ</span><p><b>Identification is not required.</b> If the officer’s name or service number was hidden, refused, or unreadable, select “No”. This preview does not submit or save a complaint. Use the separate private-note tool to download a local copy.</p></div>
 
       <form id="report-form">
         <fieldset>
@@ -129,20 +129,19 @@
             <label>Officer description (optional)<textarea name="officerDescription" rows="3" placeholder="Only details you remember and can safely share. Avoid guesses."></textarea></label>
             <label>Vehicle registration or official unit markings (optional)<textarea name="vehicleDetails" rows="3" placeholder="Only if safely observable. Do not put yourself at risk."></textarea></label>
             <label class="full">What happened? <textarea name="incident" rows="5" required placeholder="Describe the encounter in your own words. Include what happened before, during and after, as best you remember."></textarea></label>
-            <label class="full">Evidence or witness information (optional)<input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx"><small class="input-help">You may select photos, videos or documents. Do not upload material that puts you or another person at risk. Witness details should only be shared with their consent.</small></label>
+            <label class="full">Evidence uploads <input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx" disabled><small class="input-help">Not available yet. Private evidence storage, malware scanning and access controls must be ready before uploads are enabled. Do not attach files here.</small></label>
           </div>
         </fieldset>
 
         <fieldset>
           <legend><span>06</span> How would you like to report?</legend>
-          <p class="field-hint">Choose how your identity should be handled. This prototype does not transmit or store reports.</p>
+          <p class="field-hint">Choose your intended privacy path for a future secure report. This preview does not transmit or store reports.</p>
           <div class="choice-grid privacy-grid">
             <label class="choice"><input type="radio" name="privacy" value="anonymous" required><span><b>Anonymous</b><small>No account or direct identity details in the report. Follow-up may be limited.</small></span></label>
-            <label class="choice"><input type="radio" name="privacy" value="confidential"><span><b>Confidential</b><small>Provide contact details for follow-up; kept private and access-restricted.</small></span></label>
+            <label class="choice"><input type="radio" name="privacy" value="confidential"><span><b>Confidential</b><small>Provide contact details for follow-up; they are intended to be encrypted and access-restricted when secure reporting is enabled.</small></span></label>
           </div>
           <div class="conditional-fields" id="contact-fields" hidden>
             <div class="field-grid">
-              <label>Preferred name<input name="contactName" autocomplete="name" placeholder="Your name"></label>
               <label>Contact email or phone<input name="contact" autocomplete="email" placeholder="Email address or phone number"></label>
             </div>
           </div>
