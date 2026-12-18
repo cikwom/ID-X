@@ -338,7 +338,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if statusResponse.Header().Get("Cache-Control") != "no-store" || statusResponse.Header().Get("Referrer-Policy") != "no-referrer" {
 		t.Fatal("case status response must not be cached or used as a referrer")
 	}
-	if strings.Contains(statusResponse.Body.String(), anonymousReport["narrative"].(string)) || strings.Contains(statusResponse.Body.String(), "reporter_mode") {
+	if strings.Contains(statusResponse.Body.String(), anonymousReport["narrative"].(string)) || strings.Contains(statusResponse.Body.String(), "reporter_mode") || strings.Contains(statusResponse.Body.String(), anonymousResult.CaseReference) {
 		t.Fatal("public status response leaked private complaint content")
 	}
 	var publicStatus struct {
