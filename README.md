@@ -187,7 +187,7 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Keep complaint intake disabled by default; enabling it requires a separate environment flag and a 32-byte encryption key.
 - [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
 - [x] Add role-restricted case review, separately audited confidential-contact access, and append-only case access history.
-- [ ] Add the complaint workspace to the administrator dashboard; the APIs are implemented but the browser UI is not yet connected.
+- [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
 - [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
 - [ ] Add distributed rate limiting, abuse controls, privacy/retention review, private evidence storage, and verified agency referral before live use.
 
@@ -195,9 +195,8 @@ The anonymous path does not request contact details and does not create a confid
 
 ## Next implementation sequence
 
-1. Add the complaint case workspace to `/admin`, with role-aware navigation for case managers, privacy officers, and auditors.
-2. Connect the public report form to the gated API and add the reporter's private case-reference/status screens.
-3. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
+1. Connect the public report form to the gated API and add the reporter's private case-reference/status screens.
+2. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
 
