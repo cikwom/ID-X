@@ -139,8 +139,8 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 	var agencyID, agencyName, jurisdictionID, jurisdictionName sql.NullString
 	var agencyUnknown bool
 	var keyVersion int16
-	var agencyLabelCipher, landmarkCipher, officerNameCipher, serviceNumberCipher []byte
-	var officerDescriptionCipher, unitVehicleCipher, narrativeCipher []byte
+	var agencyLabelCipher, landmarkCipher, locationDetailsCipher, officerNameCipher, serviceNumberCipher []byte
+	var officerDescriptionCipher, unitVehicleCipher, witnessDetailsCipher, narrativeCipher []byte
 	var encounterDate sql.NullTime
 	var approximateTime sql.NullString
 	var createdAt, updatedAt time.Time
@@ -148,10 +148,10 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		SELECT c.case_reference_hint, c.status, c.reporter_mode,
 		       c.agency_id::text, COALESCE(a.name, ''), c.agency_unknown,
 		       c.agency_label_ciphertext, c.jurisdiction_id::text, COALESCE(j.name, ''),
-		       c.location_type, c.landmark_ciphertext, c.encounter_date, c.approximate_time,
+		       c.location_type, c.landmark_ciphertext, c.location_details_ciphertext, c.encounter_date, c.approximate_time,
 		       c.officer_identification_status, c.officer_name_ciphertext,
 		       c.service_number_ciphertext, c.officer_description_ciphertext,
-		       c.unit_vehicle_details_ciphertext, c.narrative_ciphertext,
+		       c.unit_vehicle_details_ciphertext, c.witness_details_ciphertext, c.narrative_ciphertext,
 		       c.encryption_key_version, c.created_at, c.updated_at
 		FROM complaints c
 		LEFT JOIN agencies a ON a.id = c.agency_id
@@ -159,8 +159,8 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		WHERE c.id::text = $1
 	`, complaintID).Scan(&hint, &status, &reporterMode, &agencyID, &agencyName, &agencyUnknown,
 		&agencyLabelCipher, &jurisdictionID, &jurisdictionName, &locationType, &landmarkCipher,
-		&encounterDate, &approximateTime, &officerIDStatus, &officerNameCipher,
-		&serviceNumberCipher, &officerDescriptionCipher, &unitVehicleCipher,
+		&locationDetailsCipher, &encounterDate, &approximateTime, &officerIDStatus, &officerNameCipher,
+		&serviceNumberCipher, &officerDescriptionCipher, &unitVehicleCipher, &witnessDetailsCipher,
 		&narrativeCipher, &keyVersion, &createdAt, &updatedAt)
 	if err == sql.ErrNoRows {
 		writeError(w, http.StatusNotFound, "complaint_not_found")
@@ -210,6 +210,11 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		failDecryption("landmark", err)
 		return
 	}
+	locationDetails, err := decryptOptional("location_details", locationDetailsCipher)
+	if err != nil {
+		failDecryption("location_details", err)
+		return
+	}
 	officerName, err := decryptOptional("officer_name", officerNameCipher)
 	if err != nil {
 		failDecryption("officer_name", err)
@@ -228,6 +233,11 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 	unitVehicle, err := decryptOptional("unit_vehicle_details", unitVehicleCipher)
 	if err != nil {
 		failDecryption("unit_vehicle_details", err)
+		return
+	}
+	witnessDetails, err := decryptOptional("witness_details", witnessDetailsCipher)
+	if err != nil {
+		failDecryption("witness_details", err)
 		return
 	}
 	narrative, err := s.complaintCipher.Decrypt(complaintID, "narrative", narrativeCipher)
@@ -251,11 +261,11 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		"id": complaintID, "case_reference_hint": hint, "status": status,
 		"reporter_mode": reporterMode, "agency": agency,
 		"jurisdiction": nullableAdminString(jurisdictionName),
-		"location_type": locationType, "landmark": landmark,
+		"location_type": locationType, "landmark": landmark, "location_details": locationDetails,
 		"encounter_date": encounterDateValue, "approximate_time": approximateTimeValue,
 		"officer_identification_status": officerIDStatus, "officer_name": officerName,
 		"service_number": serviceNumber, "officer_description": officerDescription,
-		"unit_vehicle_details": unitVehicle, "narrative": narrative,
+		"unit_vehicle_details": unitVehicle, "witness_details": witnessDetails, "narrative": narrative,
 		"created_at": createdAt, "updated_at": updatedAt,
 	}
 	if err := recordComplaintAudit(r, tx, complaintID, user.ID, "case_viewed", "success", map[string]any{"view": "case_detail"}); err != nil {
