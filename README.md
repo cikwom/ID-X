@@ -185,18 +185,17 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Add a gated complaint intake API for anonymous and confidential reports, including reports where officer identification is unavailable or partial.
 - [x] Generate a high-entropy case reference, store only its hash, and provide a status-only lookup that does not reveal complaint content.
 - [x] Keep complaint intake disabled by default; enabling it requires a separate environment flag and a 32-byte encryption key.
-- [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
+- [x] Connect the public report form to the feature-gated API and add the reporter's private case-reference/status experience.
+- [x] Encrypt road/checkpoint/station details and consented witness information; persist the witness-consent confirmation.
 - [x] Add role-restricted case review, separately audited confidential-contact access, and append-only case access history.
 - [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
-- [ ] Connect the public report form to the API and add the reporter's case-reference/status experience.
 - [ ] Add distributed rate limiting, abuse controls, privacy/retention review, private evidence storage, and verified agency referral before live use.
 
 The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup; any future abuse fingerprinting must be disclosed and have an approved retention/access policy. See [the complaint intake design](docs/complaint-intake-design.md).
 
 ## Next implementation sequence
 
-1. Connect the public report form to the gated API and add the reporter's private case-reference/status screens.
-2. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
+1. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
 
