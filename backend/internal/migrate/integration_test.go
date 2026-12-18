@@ -379,6 +379,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		"reporter_mode": "confidential",
 		"agency_unknown": true,
 		"location_type": "highway_road",
+		"location_details": "Eastbound near the bridge entrance",
+		"witness_details": "A nearby driver agreed to be identified as a witness",
+		"witness_consent": true,
 		"officer_identification_status": "partial",
 		"narrative": "I need a confidential follow-up about this roadside encounter.",
 		"reporter_contact": map[string]string{
@@ -576,7 +579,10 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if caseDetail.Code != http.StatusOK {
 		t.Fatalf("case manager detail returned %d: %s", caseDetail.Code, caseDetail.Body.String())
 	}
-	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) || strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
+	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), confidentialReport["location_details"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), confidentialReport["witness_details"].(string)) ||
+		strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
 		t.Fatal("case detail must decrypt complaint content but never return confidential contact")
 	}
 	privacyDetail := httptest.NewRecorder()
