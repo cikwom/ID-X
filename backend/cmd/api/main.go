@@ -24,6 +24,10 @@ func main() {
 		logger.Error("configuration error", "error", err)
 		os.Exit(1)
 	}
+	if len(cfg.AdminMFAEncryptionKey) != 32 {
+		logger.Error("configuration error", "error", "ID_X_ADMIN_MFA_ENCRYPTION_KEY is required for administrator MFA")
+		os.Exit(1)
+	}
 
 	db, err := store.Open(context.Background(), cfg.DatabaseURL)
 	if err != nil {
@@ -33,7 +37,7 @@ func main() {
 	defer db.Close()
 
 	root := http.NewServeMux()
-	root.Handle("/api/v1/admin/", adminauth.NewWithComplaintEncryptionKey(db, logger, cfg.ComplaintEncryptionKey))
+	root.Handle("/api/v1/admin/", adminauth.NewWithSecurityKeys(db, logger, cfg.ComplaintEncryptionKey, cfg.AdminMFAEncryptionKey))
 	adminUI := adminui.New()
 	root.Handle("/admin", adminUI)
 	root.Handle("/admin.css", adminUI)
