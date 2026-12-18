@@ -102,25 +102,19 @@ The server, not the browser, is authoritative for permissions. Hiding a button i
 
 ### 4.3 Citizen encounter and complaint journeys
 
-The backend now exposes a feature-gated complaint intake API and status-only case-reference lookup. The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` plus a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`. It supports anonymous/confidential modes and reports with unavailable or partial officer identification. Narrative, officer details, landmark, alternate agency labels, and confidential contact data are AES-256-GCM encrypted; contact data is stored separately. Only a hash of the random case reference is stored. The status lookup uses a JSON POST body (so the bearer reference is not placed in the URL), returns only status and public status events, and sets no-store/referrer protections. The public report form is not connected yet, and there is no case review workspace, rate limiting, evidence storage, or referral integration. See `docs/complaint-intake-design.md`.
+The public page includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional/agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
 
-The public page now includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional / agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
+The browser report form remains a **preview only**. It does not call the complaint API, submit a report, create a case reference, or contact an agency. Evidence selection is disabled until private storage, malware scanning, and access controls are ready.
 
-The citizen-facing prototype includes a guided report preview with known/unavailable/partial officer identification, agency and location details, encounter narrative, an evidence placeholder, and anonymous/confidential choices. It is not yet wired to the gated API.
+The backend exposes a feature-gated complaint API:
+- `POST /api/v1/complaints` accepts anonymous or confidential reports, including cases where officer identification is unavailable or partial.
+- `POST /api/v1/complaints/status` accepts the case reference in a JSON body (not a URL) and returns only the current status and public status events.
 
-This is currently a **non-submitting prototype**. It does not create a report, upload a file, generate a case reference, or contact an agency.
+The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` plus a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`. It validates selected agencies and jurisdictions against verified/published reference data. Narrative, officer details, landmark, alternate agency labels, and confidential contact data are AES-256-GCM encrypted; contact data is stored separately. The raw, high-entropy case reference is returned once; only its SHA-256 hash is stored. Responses are marked no-store.
 
-The target complaint architecture will be implemented separately from the public directory:
+The anonymous path does not request contact details and does not create a confidential-contact row. Anonymous reporting is not promised to be absolutely untraceable because infrastructure may process connection metadata. The application does not store raw IP addresses or create a hidden identity lookup. Any future abuse fingerprinting must be disclosed and have an approved retention/access policy.
 
-- Validate and accept a report without requiring an officer name or service number.
-- Capture agency (including “not sure”), state, LGA, landmark, encounter location/type, date and approximate time, and narrative.
-- Accept optional officer description, unit/vehicle details, witness information with consent, and evidence.
-- Separate confidential reporter contact data from ordinary case content and restrict access to it.
-- Issue a private case reference and maintain an auditable status timeline.
-- Support controlled referral to an appropriate agency or authorised oversight body.
-- Apply proportionate duplicate, abuse, and threat review without treating an allegation as established fact.
-
-Anonymous reporting must not be described as absolutely untraceable. Before submission, the product must explain the technical/security metadata collected, its purpose, retention, access, and legally authorised disclosure limits. No informal identity lookup or disclosure is permitted.
+Remaining work includes connecting the public form, implementing role-restricted case review and separately audited contact access, adding distributed rate limiting and abuse controls, and building secure evidence storage and verified agency referral. The API is not ready for public/production use.
 
 ### 4.4 Evidence handling (planned)
 
