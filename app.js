@@ -209,7 +209,8 @@ const caseStatusResult = document.querySelector("#case-status-result");
 caseStatusForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (!caseStatusForm.reportValidity()) return;
-  const reference = String(new FormData(caseStatusForm).get("caseReference") || "").trim();
+  const enteredReference = String(new FormData(caseStatusForm).get("caseReference") || "").trim();
+  const reference = enteredReference.slice(0, 4).toUpperCase() + enteredReference.slice(4);
   const submit = caseStatusForm.querySelector('button[type="submit"]');
   submit.disabled = true;
   caseStatusMessage.textContent = "Checking private case status…";
