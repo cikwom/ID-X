@@ -75,8 +75,8 @@
     </section>
 
     <section class="report-section" id="report">
-      <div class="section-heading"><div><p class="eyebrow">REPORT FORM · PREVIEW ONLY</p><h2>Prepare an encounter report</h2></div><span class="step-count">NOT SUBMITTED</span></div>
-      <div class="notice"><span aria-hidden="true">ⓘ</span><p><b>Identification is not required.</b> If the officer’s name or service number was hidden, refused, or unreadable, select “No”. This preview does not submit or save a complaint. Use the separate private-note tool to download a local copy.</p></div>
+      <div class="section-heading"><div><p class="eyebrow">SECURE CITIZEN REPORTING</p><h2>Report an officer encounter</h2></div><span class="step-count">NO LOGIN REQUIRED</span></div>
+      <div class="notice"><span aria-hidden="true">ⓘ</span><p><b>You can report without an officer name or service number.</b> Select “No, identification unavailable” if details were hidden, refused, missing or unreadable. Submission works only when secure intake is enabled by the server. A case reference is shown only after the server confirms acceptance. ID-X does not currently refer reports to agencies.</p></div>
 
       <form id="report-form">
         <fieldset>
@@ -89,8 +89,8 @@
           </div>
           <div class="conditional-fields" id="identity-fields" hidden>
             <div class="field-grid">
-              <label>Officer name (if known)<input name="officerName" autocomplete="off" placeholder="Enter name, if available"></label>
-              <label>Service / identification number (if known)<input name="serviceNumber" autocomplete="off" placeholder="Enter number, if available"></label>
+              <label>Officer name (if known)<input name="officerName" maxlength="120" autocomplete="off" placeholder="Enter name, if available"></label>
+              <label>Service / identification number (if known)<input name="serviceNumber" maxlength="80" autocomplete="off" placeholder="Enter number, if available"></label>
             </div>
           </div>
         </fieldset>
@@ -98,27 +98,27 @@
         <fieldset>
           <legend><span>02</span> Which agency was involved?</legend>
           <div class="field-grid">
-            <label>Agency <select name="agency" required><option value="">Select an agency</option><option>Nigeria Police Force</option><option>Federal Road Safety Corps (FRSC)</option><option>State Vehicle Inspection / VIO</option><option>Nigeria Security and Civil Defence Corps (NSCDC)</option><option>Nigeria Customs Service</option><option>Nigeria Immigration Service</option><option>Other public enforcement agency</option><option>Not sure</option></select></label>
-            <label>Other agency name (if applicable)<input name="otherAgency" placeholder="Enter agency name"></label>
+            <label>Agency <select id="report-agency" name="agency" required><option value="">Loading verified agencies…</option></select></label>
+            <label id="other-agency-field" hidden>Other agency name (if applicable)<input name="otherAgency" maxlength="120" placeholder="Enter the agency name, if known"></label>
           </div>
-          <p class="field-hint route-hint" id="route-hint" aria-live="polite">The selected agency will help determine the appropriate command or oversight route. Official destinations must be verified before live referrals.</p>
+          <p class="field-hint route-hint" id="route-hint" aria-live="polite">Choosing an agency records what you believe the agency was. ID-X does not currently send reports to agencies. If the agency is not in the verified directory, choose “Other / not listed” and enter its name.</p>
         </fieldset>
 
         <fieldset>
           <legend><span>03</span> Where did the encounter happen?</legend>
           <div class="field-grid">
-            <label>Location type <select name="locationType" required><option value="">Select location type</option><option>Highway or road</option><option>Checkpoint</option><option>Station or agency office</option><option>Other public location</option></select></label>
-            <label>State <select name="state" required><option value="">Select state / FCT</option></select></label>
-            <label>Local Government Area (LGA)<input name="lga" required placeholder="Enter LGA"></label>
-            <label>Nearest landmark<input name="landmark" required placeholder="e.g. Near the main market"></label>
-            <label class="full">Road, checkpoint, station or office name (if known)<input name="specificLocation" placeholder="Add a road or checkpoint name, if known"></label>
+            <label>Location type <select name="locationType" required><option value="">Select location type</option><option value="highway_road">Highway or road</option><option value="checkpoint">Checkpoint</option><option value="station_office">Station or agency office</option><option value="other_public_location">Other public location</option><option value="unknown">Not sure</option></select></label>
+            <label>State / FCT <select id="report-state" name="state"><option value="">Select state / FCT (optional)</option></select></label>
+            <label>Local Government Area (LGA) <select id="report-lga" name="lga" disabled><option value="">Select state first (optional)</option></select></label>
+            <label>Nearest landmark<input name="landmark" maxlength="160" placeholder="e.g. Near the main market"></label>
+            <label class="full">Road, checkpoint, station or office name (if known)<input name="specificLocation" maxlength="240" placeholder="Add a road or checkpoint name, if known"></label>
           </div>
         </fieldset>
 
         <fieldset>
           <legend><span>04</span> When did it happen?</legend>
           <div class="field-grid">
-            <label>Date of encounter<input name="date" type="date" required></label>
+            <label>Date of encounter (if known)<input name="date" type="date"></label>
             <label>Approximate time<input name="time" type="time"></label>
           </div>
         </fieldset>
@@ -126,31 +126,45 @@
         <fieldset>
           <legend><span>05</span> What can you tell us about the encounter?</legend>
           <div class="field-grid">
-            <label>Officer description (optional)<textarea name="officerDescription" rows="3" placeholder="Only details you remember and can safely share. Avoid guesses."></textarea></label>
-            <label>Vehicle registration or official unit markings (optional)<textarea name="vehicleDetails" rows="3" placeholder="Only if safely observable. Do not put yourself at risk."></textarea></label>
-            <label class="full">What happened? <textarea name="incident" rows="5" required placeholder="Describe the encounter in your own words. Include what happened before, during and after, as best you remember."></textarea></label>
-            <label class="full">Evidence uploads <input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx" disabled><small class="input-help">Not available yet. Private evidence storage, malware scanning and access controls must be ready before uploads are enabled. Do not attach files here.</small></label>
+            <label>Officer description (optional)<textarea name="officerDescription" rows="3" maxlength="1000" placeholder="Only details you remember and can safely share. Avoid guesses."></textarea></label>
+            <label>Vehicle registration or official unit markings (optional)<textarea name="vehicleDetails" rows="3" maxlength="500" placeholder="Only if safely observable. Do not put yourself at risk."></textarea></label>
+            <label class="full">What happened? <textarea name="incident" rows="5" minlength="20" maxlength="5000" required placeholder="Describe the encounter in your own words. Include what happened before, during and after, as best you remember."></textarea></label>
+            <label class="full">Witness details (optional) <textarea name="witnessDetails" rows="3" maxlength="500" placeholder="Only include witness information if they have agreed to be identified. Do not include their private contact details."></textarea><label class="consent witness-consent"><input type="checkbox" name="witnessConsent"><span>I confirm that any witness details above are shared with the witness’s consent.</span></label></label>
+            <label class="full">Evidence uploads <input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx" disabled><small class="input-help">Evidence upload is not available. Do not attach files or send evidence to an unofficial contact.</small></label>
           </div>
         </fieldset>
 
         <fieldset>
           <legend><span>06</span> How would you like to report?</legend>
-          <p class="field-hint">Choose your intended privacy path for a future secure report. This preview does not transmit or store reports.</p>
+          <p class="field-hint">Choose how ID-X may handle contact details for this report.</p>
           <div class="choice-grid privacy-grid">
-            <label class="choice"><input type="radio" name="privacy" value="anonymous" required><span><b>Anonymous</b><small>No account or direct identity details in the report. Follow-up may be limited.</small></span></label>
-            <label class="choice"><input type="radio" name="privacy" value="confidential"><span><b>Confidential</b><small>Provide contact details for follow-up; they are intended to be encrypted and access-restricted when secure reporting is enabled.</small></span></label>
+            <label class="choice"><input type="radio" name="privacy" value="anonymous" required><span><b>Anonymous</b><small>No contact details are requested. Anonymous reporting is not absolutely untraceable; service infrastructure may process limited technical metadata.</small></span></label>
+            <label class="choice"><input type="radio" name="privacy" value="confidential"><span><b>Confidential</b><small>Contact details are encrypted separately. Only privacy officers or platform administrators can access them with a recorded reason; they are not automatically shared with an agency.</small></span></label>
           </div>
           <div class="conditional-fields" id="contact-fields" hidden>
             <div class="field-grid">
-              <label>Contact email or phone<input name="contact" autocomplete="email" placeholder="Email address or phone number"></label>
+              <label>Contact email<input name="contactEmail" type="email" maxlength="254" autocomplete="email" placeholder="Email address"></label>
+              <label>Contact phone<input name="contactPhone" type="tel" maxlength="24" autocomplete="tel" placeholder="Phone number with country code"></label>
+              <label>Preferred contact method<select name="preferredContact"><option value="">Choose email or phone</option><option value="email">Email</option><option value="phone">Phone</option></select></label>
             </div>
           </div>
-          <label class="consent"><input type="checkbox" name="acknowledge" required><span>I understand that ID-X is not an emergency service, an allegation is not proof of guilt, and I should not risk my safety to gather evidence.</span></label>
+          <details class="privacy-explainer"><summary>How privacy and follow-up work</summary><p>Anonymous reports do not ask for contact details, but no online service can promise absolute untraceability. ID-X does not add a hidden identity lookup. Confidential contact details are encrypted separately and access is audited. ID-X does not currently refer reports to agencies or accept evidence uploads.</p><p>Your case reference is private. Anyone with it may be able to view the limited case status, so keep it safe and do not post it publicly.</p></details>
+          <label class="consent"><input type="checkbox" name="acknowledge" required><span>I understand that ID-X is not an emergency service, an allegation is not proof of guilt, anonymous reporting is not absolutely untraceable, and I should not risk my safety to gather evidence.</span></label>
         </fieldset>
 
-        <div class="form-actions"><p>Fields marked with * are required. Optional details can be left blank.</p><button type="submit">Review report <span aria-hidden="true">→</span></button></div>
+        <div class="form-actions"><p>Required fields must be completed. Optional details can be left blank.</p><button type="submit">Submit secure report <span aria-hidden="true">→</span></button></div>
         <div class="form-result" id="form-result" role="status" aria-live="polite" hidden></div>
       </form>
+    </section>
+
+    <section class="case-status-section" id="case-status" aria-labelledby="case-status-heading">
+      <div class="section-heading"><div><p class="eyebrow">PRIVATE CASE FOLLOW-UP</p><h2 id="case-status-heading">Check a case reference</h2><p class="directory-intro">Use the private reference you received after a successful submission. Do not share it publicly.</p></div><span class="step-count">NO LOGIN REQUIRED</span></div>
+      <form id="case-status-form" class="case-status-form">
+        <label>Private case reference<input name="caseReference" type="text" required maxlength="36" minlength="36" pattern="IDX-[A-Za-z0-9_-]{32}" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="IDX-…"></label>
+        <button type="submit">Check status <span aria-hidden="true">→</span></button>
+      </form>
+      <p id="case-status-message" class="case-status-message" role="status" aria-live="polite"></p>
+      <div id="case-status-result" class="case-status-result" aria-live="polite" hidden></div>
     </section>
 
     <section class="safety-guide-section" id="safety" aria-labelledby="safety-heading">
