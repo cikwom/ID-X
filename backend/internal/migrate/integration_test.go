@@ -288,6 +288,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if anonymousResponse.Code != http.StatusCreated {
 		t.Fatalf("anonymous complaint submission returned %d: %s", anonymousResponse.Code, anonymousResponse.Body.String())
 	}
+	if anonymousResponse.Header().Get("Cache-Control") != "no-store" || anonymousResponse.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("complaint submission response must not be cached or used as a referrer")
+	}
 	var anonymousResult struct {
 		CaseReference string `json:"case_reference"`
 		Status        string `json:"status"`
@@ -325,6 +328,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	complaintAPI.ServeHTTP(statusResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", statusLookupBody))
 	if statusResponse.Code != http.StatusOK {
 		t.Fatalf("public case status returned %d: %s", statusResponse.Code, statusResponse.Body.String())
+	}
+	if statusResponse.Header().Get("Cache-Control") != "no-store" || statusResponse.Header().Get("Referrer-Policy") != "no-referrer" {
+		t.Fatal("case status response must not be cached or used as a referrer")
 	}
 	if strings.Contains(statusResponse.Body.String(), anonymousReport["narrative"].(string)) || strings.Contains(statusResponse.Body.String(), "reporter_mode") {
 		t.Fatal("public status response leaked private complaint content")
