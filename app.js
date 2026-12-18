@@ -1,52 +1,242 @@
 const states = ["Abia","Adamawa","Akwa Ibom","Anambra","Bauchi","Bayelsa","Benue","Borno","Cross River","Delta","Ebonyi","Edo","Ekiti","Enugu","FCT","Gombe","Imo","Jigawa","Kaduna","Kano","Katsina","Kebbi","Kogi","Kwara","Lagos","Nasarawa","Niger","Ogun","Ondo","Osun","Oyo","Plateau","Rivers","Sokoto","Taraba","Yobe","Zamfara"];
 const form = document.querySelector("#report-form");
-const stateSelect = form.elements.state;
-for (const state of states) {
-  const option = document.createElement("option");
-  option.value = state;
-  option.textContent = state;
-  stateSelect.append(option);
-}
+const reportAgency = document.querySelector("#report-agency");
+const reportState = document.querySelector("#report-state");
+const reportLGA = document.querySelector("#report-lga");
+const otherAgencyField = document.querySelector("#other-agency-field");
+const formResult = document.querySelector("#form-result");
+const routeHint = document.querySelector("#route-hint");
 
 function toggleFields() {
   const identity = form.querySelector('input[name="identification"]:checked')?.value;
   document.querySelector("#identity-fields").hidden = identity === "no" || !identity;
+  if (identity === "no") {
+    form.elements.officerName.value = "";
+    form.elements.serviceNumber.value = "";
+  }
+  const agencyIsOther = form.elements.agency.value === "other";
+  otherAgencyField.hidden = !agencyIsOther;
+  form.elements.otherAgency.required = agencyIsOther;
   const confidential = form.querySelector('input[name="privacy"]:checked')?.value === "confidential";
   document.querySelector("#contact-fields").hidden = !confidential;
-  form.elements.contact.required = confidential;
+  const preferred = form.elements.preferredContact.value;
+  form.elements.preferredContact.required = confidential;
+  form.elements.contactEmail.required = confidential && preferred === "email";
+  form.elements.contactPhone.required = confidential && preferred === "phone";
+  form.elements.witnessConsent.required = form.elements.witnessDetails.value.trim().length > 0;
 }
 form.querySelectorAll('input[name="identification"], input[name="privacy"]').forEach(input => input.addEventListener("change", toggleFields));
+form.elements.agency.addEventListener("change", () => {
+  toggleFields();
+  routeHint.textContent = "ID-X records the agency you select; it does not currently refer reports to agencies. Unlisted agencies can be entered as text and encrypted with the report.";
+});
+form.elements.preferredContact.addEventListener("change", toggleFields);
+form.elements.witnessDetails.addEventListener("input", toggleFields);
 
-const routes = {
-  "Nigeria Police Force": "Police reports should be referred to the relevant Police Command and, where appropriate, the legally authorised police oversight body.",
-  "Federal Road Safety Corps (FRSC)": "FRSC reports should be referred to the relevant FRSC Sector Command or authorised headquarters channel.",
-  "State Vehicle Inspection / VIO": "VIO reports should be referred to the relevant state vehicle inspection authority.",
-  "Nigeria Security and Civil Defence Corps (NSCDC)": "NSCDC reports should be referred to the relevant State Command or authorised headquarters channel.",
-  "Nigeria Customs Service": "Customs reports should be referred to the relevant Customs Area Command or authorised headquarters channel.",
-  "Nigeria Immigration Service": "Immigration reports should be referred to the relevant State Command or authorised headquarters channel.",
-  "Other public enforcement agency": "The appropriate destination depends on the agency's lawful mandate and designated oversight route."
-};
-form.elements.agency.addEventListener("change", event => {
-  document.querySelector("#route-hint").textContent = routes[event.target.value] || "The selected agency will help determine the appropriate command or oversight route. Official destinations must be verified before live referrals.";
+async function loadReportLGAs() {
+  const stateID = reportState.value;
+  fillSelect(reportLGA, [], stateID ? "Loading LGAs…" : "Select state first (optional)");
+  reportLGA.disabled = !stateID;
+  if (!stateID) return;
+  try {
+    const lgas = await publicAPI("/api/v1/jurisdictions/states/" + encodeURIComponent(stateID) + "/lgas");
+    if (reportState.value !== stateID) return;
+    fillSelect(reportLGA, lgas, "Select LGA (optional)", item => item.name);
+    reportLGA.disabled = lgas.length === 0;
+    if (!lgas.length) reportLGA.options[0].textContent = "No verified LGAs available";
+  } catch {
+    reportLGA.options[0].textContent = "LGAs unavailable (optional)";
+    reportLGA.disabled = true;
+  }
+}
+
+async function loadReportFilters() {
+  try {
+    const agencies = await publicAPI("/api/v1/agencies");
+    fillSelect(reportAgency, agencies, "Select a verified agency (if known)", item => item.acronym ? item.name + " (" + item.acronym + ")" : item.name);
+  } catch {
+    fillSelect(reportAgency, [], "Verified agency list unavailable");
+  }
+  const other = document.createElement("option");
+  other.value = "other";
+  other.textContent = "Other / not listed";
+  reportAgency.append(other);
+  const unknown = document.createElement("option");
+  unknown.value = "unknown";
+  unknown.textContent = "Not sure";
+  reportAgency.append(unknown);
+
+  try {
+    const stateItems = await publicAPI("/api/v1/jurisdictions/states");
+    fillSelect(reportState, stateItems, "Select state / FCT (optional)", item => item.name);
+    reportState.disabled = false;
+  } catch {
+    fillSelect(reportState, [], "State list unavailable (optional)");
+    reportState.disabled = true;
+  }
+  await loadReportLGAs();
+}
+reportState.addEventListener("change", loadReportLGAs);
+loadReportFilters();
+toggleFields();
+
+function friendlyRequestError(error, context) {
+  const code = error && error.message ? error.message : "";
+  if (code === "complaint_intake_unavailable" || code === "case_status_unavailable") {
+    return "Secure reporting is not enabled on this server yet. No report was accepted. Your entries have not been saved.";
+  }
+  if (code === "invalid_agency") return "That agency is not currently verified and published. Choose Other / not listed or Not sure.";
+  if (code === "invalid_jurisdiction") return "The selected state or LGA could not be verified. Clear the location selection or try again.";
+  if (code === "invalid_complaint" || code === "invalid_request") return "Please check the information and required fields, then try again.";
+  if (code === "case_not_found" || code === "invalid_case_reference") return "No case matched that reference. Check the reference and try again.";
+  if (error instanceof TypeError || code === "Failed to fetch") {
+    return context === "submit"
+      ? "We could not confirm whether the server accepted the report. Do not immediately submit it again. If you received a reference, use the status checker; otherwise wait until the connection is reliable before retrying."
+      : "The status service could not be reached. Please try again when your connection is available.";
+  }
+  return context === "submit" ? "The report could not be submitted. Your form entries are still on this page; please try again later." : "The case status could not be checked. Please try again later.";
+}
+
+function buildComplaintPayload(data) {
+  const agencyChoice = data.get("agency");
+  const identification = data.get("identification");
+  const locationType = data.get("locationType");
+  const payload = {
+    reporter_mode: data.get("privacy"),
+    agency_unknown: agencyChoice === "unknown",
+    agency_other: agencyChoice === "other" ? String(data.get("otherAgency") || "").trim() : "",
+    agency_id: agencyChoice !== "other" && agencyChoice !== "unknown" ? agencyChoice : "",
+    jurisdiction_id: reportLGA.value || reportState.value || "",
+    location_type: locationType,
+    landmark: String(data.get("landmark") || "").trim(),
+    location_details: String(data.get("specificLocation") || "").trim(),
+    encounter_date: data.get("date") || "",
+    approximate_time: data.get("time") || "",
+    officer_identification_status: ({yes:"known",no:"unavailable",partial:"partial"})[identification],
+    officer_name: String(data.get("officerName") || "").trim(),
+    service_number: String(data.get("serviceNumber") || "").trim(),
+    officer_description: String(data.get("officerDescription") || "").trim(),
+    unit_vehicle_details: String(data.get("vehicleDetails") || "").trim(),
+    witness_details: String(data.get("witnessDetails") || "").trim(),
+    witness_consent: Boolean(data.get("witnessConsent")),
+    narrative: String(data.get("incident") || "").trim()
+  };
+  if (payload.reporter_mode === "confidential") {
+    payload.reporter_contact = {
+      email: String(data.get("contactEmail") || "").trim(),
+      phone: String(data.get("contactPhone") || "").trim(),
+      preferred_contact: String(data.get("preferredContact") || "")
+    };
+  }
+  return payload;
+}
+
+function showAcceptedReport(reference) {
+  formResult.replaceChildren();
+  formResult.hidden = false;
+  const heading = document.createElement("strong");
+  heading.textContent = "Your report was accepted by ID-X.";
+  const message = document.createElement("p");
+  message.textContent = "Keep this private case reference. It is shown only once and is required to check the limited status of your report. ID-X has not referred the report to an agency.";
+  const code = document.createElement("code");
+  code.className = "case-reference-code";
+  code.textContent = reference;
+  const copy = document.createElement("button");
+  copy.type = "button";
+  copy.className = "button button-outline";
+  copy.textContent = "Copy case reference";
+  const copyStatus = document.createElement("span");
+  copyStatus.className = "form-status";
+  copyStatus.setAttribute("role", "status");
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(reference);
+      copyStatus.textContent = "Reference copied. Keep it private.";
+    } catch {
+      copyStatus.textContent = "Copy is unavailable here. Select the reference above and copy it manually.";
+    }
+  });
+  formResult.append(heading, message, code, copy, copyStatus);
+  formResult.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
+}
+
+form.addEventListener("submit", async event => {
+  event.preventDefault();
+  toggleFields();
+  if (!form.reportValidity()) return;
+  const submit = form.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  submit.textContent = "Submitting securely…";
+  formResult.hidden = true;
+  try {
+    const result = await publicAPI("/api/v1/complaints", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify(buildComplaintPayload(new FormData(form)))
+    });
+    if (!result.case_reference) throw new Error("submission_response_incomplete");
+    showAcceptedReport(result.case_reference);
+    form.reset();
+    toggleFields();
+    await loadReportLGAs();
+  } catch (error) {
+    formResult.replaceChildren();
+    formResult.hidden = false;
+    const message = document.createElement("p");
+    message.textContent = friendlyRequestError(error, "submit");
+    formResult.append(message);
+    formResult.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
+  } finally {
+    submit.disabled = false;
+    submit.textContent = "Submit secure report →";
+  }
 });
 
-form.addEventListener("submit", event => {
+const caseStatusForm = document.querySelector("#case-status-form");
+const caseStatusMessage = document.querySelector("#case-status-message");
+const caseStatusResult = document.querySelector("#case-status-result");
+caseStatusForm.addEventListener("submit", async event => {
   event.preventDefault();
-  if (!form.reportValidity()) return;
-  const data = new FormData(form);
-  const mode = data.get("privacy") === "anonymous" ? "Anonymous" : "Confidential";
-  const identity = ({yes:"Officer details supplied",no:"Officer identification unavailable",partial:"Partial officer information"})[data.get("identification")];
-  const result = document.querySelector("#form-result");
-  result.hidden = false;
-  result.innerHTML = "";
-  const heading = document.createElement("strong");
-  heading.textContent = "Your report details are ready for review.";
-  const summary = document.createElement("p");
-  summary.textContent = `${identity}. Agency: ${data.get("agency")}. Location: ${data.get("lga")}, ${data.get("state")}. Reporting choice: ${mode}.`;
-  const warning = document.createElement("p");
-  warning.textContent = "Prototype notice: this page does not send, store, or create a complaint reference. Do not treat this preview as a submitted report. A secure backend, evidence storage, verified referral directory, privacy controls and case tracking must be implemented before live use.";
-  result.append(heading, summary, warning);
-  result.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
+  if (!caseStatusForm.reportValidity()) return;
+  const reference = String(new FormData(caseStatusForm).get("caseReference") || "").trim().toUpperCase();
+  const submit = caseStatusForm.querySelector('button[type="submit"]');
+  submit.disabled = true;
+  caseStatusMessage.textContent = "Checking private case status…";
+  caseStatusResult.replaceChildren();
+  caseStatusResult.hidden = true;
+  try {
+    const result = await publicAPI("/api/v1/complaints/status", {
+      method: "POST",
+      headers: {"Content-Type": "application/json"},
+      body: JSON.stringify({case_reference: reference})
+    });
+    caseStatusResult.replaceChildren();
+    const heading = document.createElement("strong");
+    heading.textContent = "Case ending " + (result.case_reference_hint || "----");
+    const status = document.createElement("p");
+    status.className = "case-status-current";
+    status.textContent = "Current status: " + String(result.status || "unknown").replaceAll("_", " ");
+    caseStatusResult.append(heading, status);
+    const events = Array.isArray(result.events) ? result.events : [];
+    for (const item of events) {
+      const entry = document.createElement("article");
+      entry.className = "case-status-event";
+      const eventStatus = document.createElement("b");
+      eventStatus.textContent = String(item.status || "Update").replaceAll("_", " ");
+      const message = document.createElement("p");
+      message.textContent = item.public_message || "No public update message.";
+      const date = document.createElement("small");
+      date.textContent = item.created_at ? new Date(item.created_at).toLocaleString() : "";
+      entry.append(eventStatus, message, date);
+      caseStatusResult.append(entry);
+    }
+    caseStatusResult.hidden = false;
+    caseStatusMessage.textContent = "Status information loaded. This page does not show the complaint narrative or reporter contact details.";
+  } catch (error) {
+    caseStatusMessage.textContent = friendlyRequestError(error, "status");
+  } finally {
+    submit.disabled = false;
+  }
 });
 
 
@@ -59,9 +249,10 @@ const directoryLGA = document.querySelector("#directory-lga");
 const directoryCommand = document.querySelector("#directory-command");
 const directoryName = document.querySelector("#directory-name");
 
-async function publicAPI(path) {
+async function publicAPI(path, options = {}) {
   const response = await fetch(path, {
-    headers: { Accept: "application/json" },
+    ...options,
+    headers: { Accept: "application/json", ...(options.headers || {}) },
     cache: "no-store"
   });
   const body = await response.json().catch(() => ({}));
