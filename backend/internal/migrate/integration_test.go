@@ -574,10 +574,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("platform admin contact access returned %d: %s", platformContact.Code, platformContact.Body.String())
 	}
 
-	statusUpdateBody, _ := json.Marshal(map[string]string{
-		"status": "under_review",
-		"public_message": "Your report is being reviewed by ID-X. It has not been referred to an agency.",
-	})
+	statusUpdateBody, _ := json.Marshal(map[string]string{"status": "under_review"})
 	adminStatus := httptest.NewRecorder()
 	adminAPI.ServeHTTP(adminStatus, adminRequest(http.MethodPost, "/api/v1/admin/complaints/"+anonymousID+"/status", statusUpdateBody, caseSession, caseCSRF))
 	if adminStatus.Code != http.StatusOK {
