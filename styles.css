@@ -61,3 +61,27 @@
 .encounter-log-section .section-heading{margin-bottom:22px}
 .encounter-log-section .log-notice{margin-bottom:20px}
 @media(max-width:760px){.guide-grid{grid-template-columns:1fr}.external-help{align-items:flex-start;flex-direction:column}.external-help-links{white-space:normal}.encounter-log-form .form-actions{align-items:stretch;flex-direction:column}.encounter-log-form .form-actions button{width:100%}}
+
+/* Secure complaint submission and private status lookup */
+.privacy-explainer{margin:16px 0;padding:13px 15px;border:1px solid var(--line);border-radius:9px;background:var(--paper);font-size:13px}
+.privacy-explainer summary{cursor:pointer;font-weight:700;color:var(--green)}
+.privacy-explainer p{margin:10px 0 0;color:var(--muted)}
+.witness-details-field{display:grid;gap:8px}
+.witness-consent{margin-top:0}
+.case-reference-code{display:block;margin:12px 0;padding:16px;border:1px dashed var(--green2);border-radius:8px;background:var(--mint);font-size:clamp(17px,3vw,23px);font-weight:800;letter-spacing:.04em;overflow-wrap:anywhere;user-select:all}
+.form-result .button{margin:6px 0}
+.case-status-section{max-width:1120px;margin:0 auto;padding:64px max(6vw,24px);border-top:1px solid var(--line)}
+.case-status-form{display:flex;align-items:flex-end;gap:14px;flex-wrap:wrap;padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:12px}
+.case-status-form label{display:grid;gap:6px;flex:1;min-width:min(100%,300px);font-size:12px;font-weight:700}
+.case-status-form input{width:100%;padding:13px;border:1px solid var(--line);border-radius:7px;font:600 15px 'DM Sans',sans-serif;letter-spacing:.03em;text-transform:uppercase}
+.case-status-form button{padding:13px 18px;border:0;border-radius:7px;background:var(--green);color:#fff;font:700 13px 'DM Sans',sans-serif;cursor:pointer}
+.case-status-form button:disabled{opacity:.6;cursor:wait}
+.case-status-message{min-height:24px;color:var(--muted);font-size:13px}
+.case-status-result{padding:18px;background:var(--paper);border:1px solid var(--line);border-radius:10px}
+.case-status-result[hidden]{display:none}
+.case-status-current{font-weight:800;color:var(--green2)}
+.case-status-event{margin-top:12px;padding:12px;border-left:3px solid var(--green2);background:#fff;border-radius:5px}
+.case-status-event p{margin:5px 0;color:var(--muted);font-size:13px}
+.case-status-event small{color:var(--muted);font-size:11px}
+@media(max-width:700px){.case-status-section{padding:42px 20px}.case-status-form{display:grid}.case-status-form label{min-width:0}.case-status-form button{width:100%}}
+@media(prefers-color-scheme:dark){.privacy-explainer,.case-status-form,.case-status-result{background:#14251b;border-color:#31483a}.privacy-explainer summary,.case-status-current{color:#a7d4b4}.case-reference-code{background:#1b3023;color:#f3fff5;border-color:#52765f}.case-status-event{background:#192d21}}
