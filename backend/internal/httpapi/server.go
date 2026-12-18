@@ -248,6 +248,7 @@ type officerResponse struct {
 func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 	agencyID := strings.TrimSpace(r.URL.Query().Get("agency_id"))
 	jurisdictionID := strings.TrimSpace(r.URL.Query().Get("jurisdiction_id"))
+	commandID := strings.TrimSpace(r.URL.Query().Get("command_id"))
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(query) > 100 {
 		writeError(w, http.StatusBadRequest, "search_query_too_long")
@@ -267,11 +268,39 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 		  AND o.verification_status = 'verified'
 		  AND a.is_enabled = TRUE AND a.verification_status = 'verified'
 		  AND ($1 = '' OR o.agency_id::text = $1)
-		  AND ($2 = '' OR o.jurisdiction_id::text = $2)
-		  AND ($3 = '' OR o.full_name ILIKE '%' || $3 || '%')
+		  AND ($2 = '' OR EXISTS (
+			  SELECT 1
+			  FROM jurisdictions selected
+			  JOIN directory_sources selected_source
+			    ON selected_source.id = selected.source_id
+			   AND selected_source.review_status = 'approved'
+			  WHERE selected.id::text = $2
+			    AND selected.country_code = 'NG'
+			    AND selected.verification_status = 'verified'
+			    AND selected.jurisdiction_type IN ('state', 'lga')
+			    AND (
+			      o.jurisdiction_id = selected.id
+			      OR (
+			        selected.jurisdiction_type = 'state'
+			        AND EXISTS (
+			          SELECT 1
+			          FROM jurisdictions officer_lga
+			          JOIN directory_sources lga_source
+			            ON lga_source.id = officer_lga.source_id
+			           AND lga_source.review_status = 'approved'
+			          WHERE officer_lga.id = o.jurisdiction_id
+			            AND officer_lga.parent_id = selected.id
+			            AND officer_lga.jurisdiction_type = 'lga'
+			            AND officer_lga.verification_status = 'verified'
+			        )
+			      )
+			    )
+		  ))
+		  AND ($3 = '' OR o.command_id::text = $3)
+		  AND ($4 = '' OR o.full_name ILIKE '%' || $4 || '%')
 		ORDER BY o.full_name
 		LIMIT 50
-	`, agencyID, jurisdictionID, query)
+	`, agencyID, jurisdictionID, commandID, query)
 	if err != nil {
 		s.logger.Error("directory officer query failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "directory_unavailable")
