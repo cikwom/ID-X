@@ -4,8 +4,13 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
+	"crypto/hmac"
+	"crypto/sha1"
 	"database/sql"
+	"encoding/base32"
+	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -645,6 +650,150 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("auditor must not read complaint content, got %d", auditorDetail.Code)
 	}
 
+	// Administrator sessions remain pending until TOTP enrollment or verification.
+	mfaPassword := "mfa-enrollment-password-123"
+	mfaPasswordHash, err := adminauth.HashPassword(mfaPassword)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var mfaAdminID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO admin_users (email, password_hash, role)
+		VALUES ('mfa.enrollment@example.test', $1, 'auditor')
+		RETURNING id::text
+	`, mfaPasswordHash).Scan(&mfaAdminID); err != nil {
+		t.Fatal(err)
+	}
+	testMFAKey := bytes.Repeat([]byte{0x6d}, 32)
+	mfaAPI := adminauth.NewWithSecurityKeys(db, nil, testEncryptionKey, testMFAKey)
+	mfaLogin := func() ([]*http.Cookie, bool, bool) {
+		body, _ := json.Marshal(map[string]string{"email": "mfa.enrollment@example.test", "password": mfaPassword})
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/admin/login", bytes.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set("Origin", "https://id-x.test")
+		recorder := httptest.NewRecorder()
+		mfaAPI.ServeHTTP(recorder, request)
+		if recorder.Code != http.StatusOK {
+			t.Fatalf("MFA test login returned %d: %s", recorder.Code, recorder.Body.String())
+		}
+		var response struct {
+			Data struct {
+				MFARequired        bool `json:"mfa_required"`
+				EnrollmentRequired bool `json:"enrollment_required"`
+			} `json:"data"`
+		}
+		if err := json.Unmarshal(recorder.Body.Bytes(), &response); err != nil {
+			t.Fatal(err)
+		}
+		return recorder.Result().Cookies(), response.Data.MFARequired, response.Data.EnrollmentRequired
+	}
+	mfaRequest := func(method, path string, body []byte, cookies []*http.Cookie) *http.Request {
+		request := httptest.NewRequest(method, path, bytes.NewReader(body))
+		var csrf string
+		for _, cookie := range cookies {
+			request.AddCookie(cookie)
+			if cookie.Name == "id_x_admin_csrf" {
+				csrf = cookie.Value
+			}
+		}
+		if method != http.MethodGet && method != http.MethodHead {
+			request.Header.Set("Content-Type", "application/json")
+			request.Header.Set("Origin", "https://id-x.test")
+			request.Header.Set("X-ID-X-CSRF-Token", csrf)
+		}
+		return request
+	}
+	mfaCookies, mfaRequired, enrollmentRequired := mfaLogin()
+	if mfaRequired || !enrollmentRequired {
+		t.Fatalf("new administrator must be required to enrol MFA: required=%v enrollment=%v", mfaRequired, enrollmentRequired)
+	}
+	pendingMe := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(pendingMe, mfaRequest(http.MethodGet, "/api/v1/admin/me", nil, mfaCookies))
+	if pendingMe.Code != http.StatusUnauthorized {
+		t.Fatalf("password-only pending session must not access admin API, got %d", pendingMe.Code)
+	}
+	startBody := []byte("{}")
+	startMFA := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(startMFA, mfaRequest(http.MethodPost, "/api/v1/admin/mfa/enrollment/start", startBody, mfaCookies))
+	if startMFA.Code != http.StatusOK {
+		t.Fatalf("MFA enrollment start returned %d: %s", startMFA.Code, startMFA.Body.String())
+	}
+	var enrollment struct {
+		Data struct {
+			Secret string `json:"secret"`
+			URI    string `json:"otpauth_uri"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(startMFA.Body.Bytes(), &enrollment); err != nil || enrollment.Data.Secret == "" || !strings.Contains(enrollment.Data.URI, "otpauth://totp/") {
+		t.Fatalf("MFA enrollment response invalid: %s (%v)", startMFA.Body.String(), err)
+	}
+	var enrollmentResult *httptest.ResponseRecorder
+	for _, at := range []time.Time{time.Now().UTC(), time.Now().UTC().Add(-30 * time.Second), time.Now().UTC().Add(30 * time.Second)} {
+		code := testTOTPCode(enrollment.Data.Secret, at)
+		verifyBody, _ := json.Marshal(map[string]string{"code": code})
+		recorder := httptest.NewRecorder()
+		mfaAPI.ServeHTTP(recorder, mfaRequest(http.MethodPost, "/api/v1/admin/mfa/enrollment/verify", verifyBody, mfaCookies))
+		if recorder.Code == http.StatusOK {
+			enrollmentResult = recorder
+			break
+		}
+		if recorder.Code != http.StatusUnauthorized {
+			t.Fatalf("MFA enrollment verification returned %d: %s", recorder.Code, recorder.Body.String())
+		}
+	}
+	if enrollmentResult == nil {
+		t.Fatal("a valid TOTP code in the accepted time window did not enrol MFA")
+	}
+	var recoveryResponse struct {
+		Data struct {
+			RecoveryCodes []string `json:"recovery_codes"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(enrollmentResult.Body.Bytes(), &recoveryResponse); err != nil || len(recoveryResponse.Data.RecoveryCodes) != 10 {
+		t.Fatalf("expected ten one-time recovery codes: %s (%v)", enrollmentResult.Body.String(), err)
+	}
+	verifiedMe := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(verifiedMe, mfaRequest(http.MethodGet, "/api/v1/admin/me", nil, mfaCookies))
+	if verifiedMe.Code != http.StatusOK {
+		t.Fatalf("MFA-verified session should access admin API, got %d: %s", verifiedMe.Code, verifiedMe.Body.String())
+	}
+
+	logout := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(logout, mfaRequest(http.MethodPost, "/api/v1/admin/logout", []byte("{}"), mfaCookies))
+	if logout.Code != http.StatusNoContent {
+		t.Fatalf("MFA test logout returned %d", logout.Code)
+	}
+	mfaCookies, mfaRequired, enrollmentRequired = mfaLogin()
+	if !mfaRequired || enrollmentRequired {
+		t.Fatalf("enrolled administrator must be prompted for MFA: required=%v enrollment=%v", mfaRequired, enrollmentRequired)
+	}
+	recoveryBody, _ := json.Marshal(map[string]string{"code": recoveryResponse.Data.RecoveryCodes[0]})
+	recoveryVerify := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(recoveryVerify, mfaRequest(http.MethodPost, "/api/v1/admin/mfa/verify", recoveryBody, mfaCookies))
+	if recoveryVerify.Code != http.StatusOK {
+		t.Fatalf("one-time recovery code was rejected: %d %s", recoveryVerify.Code, recoveryVerify.Body.String())
+	}
+	logout = httptest.NewRecorder()
+	mfaAPI.ServeHTTP(logout, mfaRequest(http.MethodPost, "/api/v1/admin/logout", []byte("{}"), mfaCookies))
+	if logout.Code != http.StatusNoContent {
+		t.Fatalf("MFA recovery login logout returned %d", logout.Code)
+	}
+	mfaCookies, mfaRequired, enrollmentRequired = mfaLogin()
+	if !mfaRequired || enrollmentRequired {
+		t.Fatal("administrator should remain enrolled after logout")
+	}
+	reusedRecovery := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(reusedRecovery, mfaRequest(http.MethodPost, "/api/v1/admin/mfa/verify", recoveryBody, mfaCookies))
+	if reusedRecovery.Code != http.StatusUnauthorized {
+		t.Fatalf("reused recovery code must be rejected, got %d", reusedRecovery.Code)
+	}
+	secondRecoveryBody, _ := json.Marshal(map[string]string{"code": recoveryResponse.Data.RecoveryCodes[1]})
+	secondRecovery := httptest.NewRecorder()
+	mfaAPI.ServeHTTP(secondRecovery, mfaRequest(http.MethodPost, "/api/v1/admin/mfa/verify", secondRecoveryBody, mfaCookies))
+	if secondRecovery.Code != http.StatusOK {
+		t.Fatalf("second recovery code should remain usable: %d %s", secondRecovery.Code, secondRecovery.Body.String())
+	}
+
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO admin_audit_events (action, resource_type, outcome)
 		VALUES ('integration_test', 'test', 'success')
@@ -661,4 +810,23 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DELETE FROM admin_audit_events WHERE id = $1", eventID); err == nil {
 		t.Fatal("expected audit event deletion to be rejected")
 	}
+}
+
+
+func testTOTPCode(secret string, at time.Time) string {
+	key, err := base32.StdEncoding.WithPadding(base32.NoPadding).DecodeString(secret)
+	if err != nil {
+		panic(err)
+	}
+	var counter [8]byte
+	binary.BigEndian.PutUint64(counter[:], uint64(at.Unix()/30))
+	mac := hmac.New(sha1.New, key)
+	_, _ = mac.Write(counter[:])
+	sum := mac.Sum(nil)
+	offset := sum[len(sum)-1] & 0x0f
+	value := (uint32(sum[offset])&0x7f)<<24 |
+		uint32(sum[offset+1])<<16 |
+		uint32(sum[offset+2])<<8 |
+		uint32(sum[offset+3])
+	return fmt.Sprintf("%06d", value%1_000_000)
 }
