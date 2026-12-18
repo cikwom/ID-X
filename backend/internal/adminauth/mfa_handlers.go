@@ -169,7 +169,10 @@ func (s *Server) verifyMFAEnrollment(w http.ResponseWriter, r *http.Request) {
 		valid = false
 	}
 	if !valid {
-		s.recordMFAFailure(r, tx, user.ID, "admin.mfa.enrollment", failed, now)
+		if err := s.recordMFAFailure(r, tx, user.ID, "admin.mfa.enrollment", failed, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "mfa_verification_unavailable")
+			return
+		}
 		if err := tx.Commit(); err != nil {
 			writeError(w, http.StatusInternalServerError, "mfa_verification_unavailable")
 			return
@@ -303,7 +306,10 @@ func (s *Server) verifyMFA(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if !valid {
-		s.recordMFAFailure(r, tx, user.ID, "admin.mfa.verify", failed, now)
+		if err := s.recordMFAFailure(r, tx, user.ID, "admin.mfa.verify", failed, now); err != nil {
+			writeError(w, http.StatusInternalServerError, "mfa_verification_unavailable")
+			return
+		}
 		if err := tx.Commit(); err != nil {
 			writeError(w, http.StatusInternalServerError, "mfa_verification_unavailable")
 			return
@@ -358,7 +364,7 @@ func (s *Server) verifyMFA(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]bool{"verified": true}})
 }
 
-func (s *Server) recordMFAFailure(r *http.Request, tx *sql.Tx, userID, action string, failed int, now time.Time) {
+func (s *Server) recordMFAFailure(r *http.Request, tx *sql.Tx, userID, action string, failed int, now time.Time) error {
 	next := failed + 1
 	var lockedUntil any
 	if next >= mfaFailureLimit {
@@ -371,9 +377,10 @@ func (s *Server) recordMFAFailure(r *http.Request, tx *sql.Tx, userID, action st
 	`, userID, next, lockedUntil)
 	if err != nil {
 		s.logger.Error("administrator MFA failure counter update failed", "error", err)
-		return
+		return err
 	}
 	if err := s.audit(r, tx, userID, action, "admin_user", userID, "denied"); err != nil {
-		s.logger.Error("administrator MFA failure audit failed", "error", err)
+		return err
 	}
+	return nil
 }
