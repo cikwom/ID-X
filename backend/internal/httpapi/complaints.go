@@ -210,17 +210,17 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,
 			officer_identification_status, officer_name_ciphertext,
 			service_number_ciphertext, officer_description_ciphertext,
-			unit_vehicle_details_ciphertext, witness_details_ciphertext, narrative_ciphertext, encryption_key_version
+			unit_vehicle_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed, narrative_ciphertext, encryption_key_version
 		) VALUES (
 			$1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::uuid, $9, $10, $11,
-			$12, $13, $14, $15, $16, $17, $18, $19, $20, $21
+			$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
 		)
 	`, complaintID, referenceHash[:], referenceHint, input.ReporterMode,
 		agencyID, input.AgencyUnknown, agencyLabelCiphertext, jurisdictionID,
 		input.LocationType, landmarkCiphertext, locationDetailsCiphertext, encounterDate, approximateTime,
 		input.OfficerIdentificationStatus, officerNameCiphertext,
 		serviceNumberCiphertext, officerDescriptionCiphertext,
-		unitVehicleCiphertext, witnessDetailsCiphertext, narrativeCiphertext, 1)
+		unitVehicleCiphertext, witnessDetailsCiphertext, input.WitnessDetails != "" && input.WitnessConsent, narrativeCiphertext, 1)
 	if err != nil {
 		s.logger.Error("complaint record insert failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
