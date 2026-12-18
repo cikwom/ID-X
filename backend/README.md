@@ -140,5 +140,5 @@ The public report form now calls these endpoints when intake is enabled. It load
 
 - Public directory endpoints remain read-only; administrative writes are role-protected and audited.
 - Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. The browser-based administrator dashboard is available at `/admin`; verified-but-unpublished queue endpoints and publication controls, MFA, distributed rate limiting, account recovery, session management UI, and a complete production security review remain outstanding.
-- The complaint API foundation is implemented but disabled by default; the public form is not connected, and no case-handler workspace, rate limiting, evidence upload, or agency referral exists.
+- The complaint API and public report/status forms are implemented but intake is disabled by default. The `/admin` complaint workspace is role-aware. Encrypted road/checkpoint/station and consented witness details are supported. Distributed rate limiting, abuse controls, evidence upload, and agency referral remain outstanding.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.
