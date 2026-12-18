@@ -1,12 +1,15 @@
 package migrate
 
 import (
+	"bytes"
 	"context"
+	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
 	"os"
+	"strings"
 	"path/filepath"
 	"testing"
 	"time"
@@ -47,8 +50,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 3 {
-		t.Fatalf("expected three applied migrations, got %d", migrationCount)
+	if migrationCount != 4 {
+		t.Fatalf("expected four applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
@@ -248,6 +251,176 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	checkOfficerSearch("jurisdiction_id=" + testLGAID)
 	checkOfficerSearch("command_id=" + testCommandID)
 	checkOfficerSearch("q=Amina%20Test%20Officer")
+
+	// Complaint intake is fail-closed unless explicitly enabled with an encryption key.
+	testEncryptionKey := []byte("01234567890123456789012345678901")
+	complaintAPI := httpapi.NewWithComplaintSettings(db, nil, testEncryptionKey, true)
+	anonymousReport := map[string]any{
+		"reporter_mode": "anonymous",
+		"agency_id": testAgencyID,
+		"agency_unknown": false,
+		"jurisdiction_id": kanoID,
+		"location_type": "checkpoint",
+		"landmark": "Near Dala market",
+		"encounter_date": "2026-12-15",
+		"approximate_time": "10:30",
+		"officer_identification_status": "unavailable",
+		"officer_description": "Dark uniform; name tag not visible",
+		"unit_vehicle_details": "White vehicle with partial unit marking",
+		"narrative": "An officer stopped me at a checkpoint and would not identify himself.",
+	}
+	anonymousBody, err := json.Marshal(anonymousReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	anonymousResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(anonymousResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
+	if anonymousResponse.Code != http.StatusCreated {
+		t.Fatalf("anonymous complaint submission returned %d: %s", anonymousResponse.Code, anonymousResponse.Body.String())
+	}
+	var anonymousResult struct {
+		CaseReference string `json:"case_reference"`
+		Status        string `json:"status"`
+	}
+	if err := json.NewDecoder(anonymousResponse.Body).Decode(&anonymousResult); err != nil {
+		t.Fatalf("decode anonymous complaint response: %v", err)
+	}
+	if len(anonymousResult.CaseReference) != 36 || !strings.HasPrefix(anonymousResult.CaseReference, "IDX-") || anonymousResult.Status != "received" {
+		t.Fatalf("unexpected anonymous complaint response: %+v", anonymousResult)
+	}
+
+	anonymousHash := sha256.Sum256([]byte(anonymousResult.CaseReference))
+	var anonymousID, anonymousMode, anonymousStatus string
+	var anonymousUnknown bool
+	var narrativeCiphertext []byte
+	if err := db.QueryRowContext(ctx, `
+		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext
+		FROM complaints WHERE case_reference_hash = $1
+	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext); err != nil {
+		t.Fatalf("read anonymous complaint row: %v", err)
+	}
+	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown || bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) {
+		t.Fatal("anonymous complaint fields were not stored with the expected privacy protections")
+	}
+	var anonymousContactCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_reporter_contacts WHERE complaint_id = $1::uuid", anonymousID).Scan(&anonymousContactCount); err != nil {
+		t.Fatal(err)
+	}
+	if anonymousContactCount != 0 {
+		t.Fatalf("anonymous report must not create reporter contact data; got %d rows", anonymousContactCount)
+	}
+
+	statusResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(statusResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/"+anonymousResult.CaseReference+"/status", nil))
+	if statusResponse.Code != http.StatusOK {
+		t.Fatalf("public case status returned %d: %s", statusResponse.Code, statusResponse.Body.String())
+	}
+	if strings.Contains(statusResponse.Body.String(), anonymousReport["narrative"].(string)) || strings.Contains(statusResponse.Body.String(), "reporter_mode") {
+		t.Fatal("public status response leaked private complaint content")
+	}
+	var publicStatus struct {
+		Status string `json:"status"`
+		Events []struct {
+			Status  string `json:"status"`
+			Message string `json:"message"`
+		} `json:"events"`
+	}
+	if err := json.NewDecoder(statusResponse.Body).Decode(&publicStatus); err != nil {
+		t.Fatal(err)
+	}
+	if publicStatus.Status != "received" || len(publicStatus.Events) != 1 || strings.Contains(strings.ToLower(publicStatus.Events[0].Message), "referred") == false {
+		t.Fatalf("unexpected public status timeline: %+v", publicStatus)
+	}
+
+	// Confidential contact details are encrypted in a separate table.
+	confidentialReport := map[string]any{
+		"reporter_mode": "confidential",
+		"agency_unknown": true,
+		"location_type": "highway_road",
+		"officer_identification_status": "partial",
+		"narrative": "I need a confidential follow-up about this roadside encounter.",
+		"reporter_contact": map[string]string{
+			"email": "reporter@example.test",
+			"phone": "",
+			"preferred_contact": "email",
+		},
+	}
+	confidentialBody, err := json.Marshal(confidentialReport)
+	if err != nil {
+		t.Fatal(err)
+	}
+	confidentialResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(confidentialResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(confidentialBody)))
+	if confidentialResponse.Code != http.StatusCreated {
+		t.Fatalf("confidential complaint submission returned %d: %s", confidentialResponse.Code, confidentialResponse.Body.String())
+	}
+	var confidentialResult struct {
+		CaseReference string `json:"case_reference"`
+	}
+	if err := json.NewDecoder(confidentialResponse.Body).Decode(&confidentialResult); err != nil {
+		t.Fatal(err)
+	}
+	confidentialHash := sha256.Sum256([]byte(confidentialResult.CaseReference))
+	var contactCiphertext []byte
+	if err := db.QueryRowContext(ctx, `
+		SELECT contact_ciphertext
+		FROM complaint_reporter_contacts
+		WHERE complaint_id = (SELECT id FROM complaints WHERE case_reference_hash = $1)
+	`, confidentialHash[:]).Scan(&contactCiphertext); err != nil {
+		t.Fatalf("read confidential contact ciphertext: %v", err)
+	}
+	if bytes.Contains(contactCiphertext, []byte("reporter@example.test")) {
+		t.Fatal("confidential reporter contact must not be stored in plaintext")
+	}
+	var contactAuditMetadata string
+	if err := db.QueryRowContext(ctx, `
+		SELECT metadata::text FROM complaint_audit_events
+		WHERE complaint_id = (SELECT id FROM complaints WHERE case_reference_hash = $1)
+	`, confidentialHash[:]).Scan(&contactAuditMetadata); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(contactAuditMetadata, "reporter@example.test") {
+		t.Fatal("complaint audit metadata must not contain reporter contact details")
+	}
+
+	// Reject contact data on anonymous submissions and missing contact on confidential ones.
+	invalidAnonymous := map[string]any{
+		"reporter_mode": "anonymous", "agency_unknown": true,
+		"location_type": "unknown", "officer_identification_status": "unknown",
+		"narrative": "This report should be rejected because contact data is included.",
+		"reporter_contact": map[string]string{"email": "not-allowed@example.test"},
+	}
+	invalidBody, _ := json.Marshal(invalidAnonymous)
+	invalidResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(invalidResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(invalidBody)))
+	if invalidResponse.Code != http.StatusBadRequest {
+		t.Fatalf("anonymous submission with contact data should return 400, got %d", invalidResponse.Code)
+	}
+
+	missingContact := map[string]any{
+		"reporter_mode": "confidential", "agency_unknown": true,
+		"location_type": "unknown", "officer_identification_status": "unknown",
+		"narrative": "This confidential report has no way to contact the reporter.",
+	}
+	missingBody, _ := json.Marshal(missingContact)
+	missingResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(missingResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(missingBody)))
+	if missingResponse.Code != http.StatusBadRequest {
+		t.Fatalf("confidential submission without contact should return 400, got %d", missingResponse.Code)
+	}
+
+	disabledComplaintAPI := httpapi.New(db, nil)
+	disabledResponse := httptest.NewRecorder()
+	disabledComplaintAPI.ServeHTTP(disabledResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/"+anonymousResult.CaseReference+"/status", nil))
+	if disabledResponse.Code != http.StatusServiceUnavailable {
+		t.Fatalf("complaint endpoints should be disabled by default, got %d", disabledResponse.Code)
+	}
+
+	unknownCaseResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(unknownCaseResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/IDX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/status", nil))
+	if unknownCaseResponse.Code != http.StatusNotFound {
+		t.Fatalf("unknown case reference should return 404, got %d", unknownCaseResponse.Code)
+	}
 
 	var adminCount int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM admin_users").Scan(&adminCount); err != nil {
