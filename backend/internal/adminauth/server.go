@@ -15,6 +15,8 @@ import (
 	"os"
 	"strings"
 	"time"
+
+	"github.com/cikwom/id-x/backend/internal/complaints"
 )
 
 const (
@@ -29,6 +31,7 @@ type Server struct {
 	logger      *slog.Logger
 	appOrigin   string
 	secureCookie bool
+	complaintCipher *complaints.Cipher
 }
 
 type adminIdentity struct {
@@ -38,6 +41,10 @@ type adminIdentity struct {
 }
 
 func New(db *sql.DB, logger *slog.Logger) http.Handler {
+	return NewWithComplaintEncryptionKey(db, logger, nil)
+}
+
+func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKey []byte) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -45,7 +52,15 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	if os.Getenv("AUTH_COOKIE_SECURE") == "" {
 		secure = true
 	}
-	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure}
+	var complaintCipher *complaints.Cipher
+	if len(encryptionKey) > 0 {
+		var err error
+		complaintCipher, err = complaints.NewCipher(encryptionKey)
+		if err != nil {
+			logger.Error("complaint encryption configuration invalid", "error", err)
+		}
+	}
+	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure, complaintCipher: complaintCipher}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/admin/login", s.login)
 	mux.HandleFunc("POST /api/v1/admin/logout", s.logout)
@@ -67,6 +82,11 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	mux.Handle("GET /api/v1/admin/commands/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.commandPublicationQueue)))
 	mux.Handle("GET /api/v1/admin/officers/publication-queue", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.officerPublicationQueue)))
 	mux.Handle("GET /api/v1/admin/dashboard/summary", s.withRoles([]string{"platform_admin", "directory_manager", "verifier", "auditor"}, http.HandlerFunc(s.dashboardSummary)))
+	mux.Handle("GET /api/v1/admin/complaints/review-queue", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.complaintReviewQueue)))
+	mux.Handle("GET /api/v1/admin/complaints/{complaintID}", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.complaintDetail)))
+	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/status", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.updateComplaintStatus)))
+	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/contact", s.withRoles([]string{"platform_admin", "privacy_officer"}, http.HandlerFunc(s.viewComplaintContact)))
+	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/audit", s.withRoles([]string{"platform_admin", "case_manager", "privacy_officer", "auditor"}, http.HandlerFunc(s.complaintAuditTrail)))
 	return securityHeaders(mux)
 }
 
