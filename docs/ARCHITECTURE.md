@@ -72,7 +72,7 @@ Public read endpoints currently include:
 - `GET /api/v1/agencies/{agencyID}/commands`
 - `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&command_id={uuid}&q={name}` — public directory search; state filters include officers assigned to child LGAs.
 
-Public responses are deliberately restricted. They return only enabled, verified, publicly listed records backed by approved sources; sensitive identifiers, internal notes, evidence, and restricted fields must not be exposed. Empty results are expected until authoritative records have been reviewed and explicitly published.
+Public responses are deliberately restricted. They return only enabled, verified, publicly listed records backed by approved sources; sensitive identifiers, internal notes, evidence, and restricted fields must not be exposed. The landing-page directory filters by agency, state, LGA, command, and officer name; selecting a state includes officers assigned to its child LGAs. Results are capped at 50 per search. The static public page uses same-origin `/api/v1` requests, so deployment must route those paths to the Go API; this routing and live hosting have not yet been configured.
 
 New submissions fail closed: they are not automatically verified, enabled, or publicly visible.
 
