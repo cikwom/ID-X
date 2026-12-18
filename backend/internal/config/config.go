@@ -10,7 +10,8 @@ import (
 type Config struct {
 	DatabaseURL             string
 	Port                    string
-	ComplaintEncryptionKey  []byte
+	ComplaintEncryptionKey []byte
+	ComplaintIntakeEnabled bool
 }
 
 func Load() (Config, error) {
@@ -24,6 +25,11 @@ func Load() (Config, error) {
 		port = "8080"
 	}
 
+	intakeEnabledValue := strings.ToLower(strings.TrimSpace(os.Getenv("ID_X_COMPLAINT_INTAKE_ENABLED")))
+	if intakeEnabledValue != "" && intakeEnabledValue != "true" && intakeEnabledValue != "false" {
+		return Config{}, fmt.Errorf("ID_X_COMPLAINT_INTAKE_ENABLED must be true or false")
+	}
+	complaintIntakeEnabled := intakeEnabledValue == "true"
 
 	key := strings.TrimSpace(os.Getenv("ID_X_COMPLAINT_ENCRYPTION_KEY"))
 	var complaintEncryptionKey []byte
@@ -34,10 +40,14 @@ func Load() (Config, error) {
 		}
 		complaintEncryptionKey = decoded
 	}
+	if complaintIntakeEnabled && len(complaintEncryptionKey) != 32 {
+		return Config{}, fmt.Errorf("complaint intake requires ID_X_COMPLAINT_ENCRYPTION_KEY")
+	}
 
 	return Config{
 		DatabaseURL:            databaseURL,
 		Port:                   port,
 		ComplaintEncryptionKey: complaintEncryptionKey,
+		ComplaintIntakeEnabled: complaintIntakeEnabled,
 	}, nil
 }
