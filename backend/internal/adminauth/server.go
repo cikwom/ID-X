@@ -32,6 +32,7 @@ type Server struct {
 	appOrigin   string
 	secureCookie bool
 	complaintCipher *complaints.Cipher
+	mfaCipher       *mfaCipher
 }
 
 type adminIdentity struct {
@@ -41,10 +42,14 @@ type adminIdentity struct {
 }
 
 func New(db *sql.DB, logger *slog.Logger) http.Handler {
-	return NewWithComplaintEncryptionKey(db, logger, nil)
+	return NewWithSecurityKeys(db, logger, nil, nil)
 }
 
 func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKey []byte) http.Handler {
+	return NewWithSecurityKeys(db, logger, encryptionKey, nil)
+}
+
+func NewWithSecurityKeys(db *sql.DB, logger *slog.Logger, complaintEncryptionKey, mfaEncryptionKey []byte) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -53,16 +58,27 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 		secure = true
 	}
 	var complaintCipher *complaints.Cipher
-	if len(encryptionKey) > 0 {
+	if len(complaintEncryptionKey) > 0 {
 		var err error
-		complaintCipher, err = complaints.NewCipher(encryptionKey)
+		complaintCipher, err = complaints.NewCipher(complaintEncryptionKey)
 		if err != nil {
 			logger.Error("complaint encryption configuration invalid", "error", err)
 		}
 	}
-	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure, complaintCipher: complaintCipher}
+	var mfaCipherValue *mfaCipher
+	if len(mfaEncryptionKey) == 32 {
+		var err error
+		mfaCipherValue, err = newMFACipher(mfaEncryptionKey)
+		if err != nil {
+			logger.Error("administrator MFA encryption configuration invalid", "error", err)
+		}
+	}
+	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure, complaintCipher: complaintCipher, mfaCipher: mfaCipherValue}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/admin/login", s.login)
+	mux.Handle("POST /api/v1/admin/mfa/enrollment/start", s.withPendingSession(http.HandlerFunc(s.startMFAEnrollment)))
+	mux.Handle("POST /api/v1/admin/mfa/enrollment/verify", s.withPendingSession(http.HandlerFunc(s.verifyMFAEnrollment)))
+	mux.Handle("POST /api/v1/admin/mfa/verify", s.withPendingSession(http.HandlerFunc(s.verifyMFA)))
 	mux.HandleFunc("POST /api/v1/admin/logout", s.logout)
 	mux.HandleFunc("GET /api/v1/admin/me", s.me)
 	mux.Handle("POST /api/v1/admin/sources", s.withRoles([]string{"platform_admin", "directory_manager"}, http.HandlerFunc(s.createSource)))
@@ -91,6 +107,10 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 }
 
 func (s *Server) login(w http.ResponseWriter, r *http.Request) {
+	if s.mfaCipher == nil {
+		writeError(w, http.StatusServiceUnavailable, "mfa_not_configured")
+		return
+	}
 	if s.appOrigin == "" {
 		writeError(w, http.StatusServiceUnavailable, "authentication_not_configured")
 		return
@@ -126,11 +146,11 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	var passwordHash string
 	var active bool
 	var failed int
-	var lockedUntil sql.NullTime
+	var lockedUntil, mfaEnabledAt sql.NullTime
 	err = tx.QueryRowContext(r.Context(), `
-		SELECT id::text, email, role, password_hash, is_active, failed_login_attempts, locked_until
+		SELECT id::text, email, role, password_hash, is_active, failed_login_attempts, locked_until, mfa_enabled_at
 		FROM admin_users WHERE email = $1 FOR UPDATE
-	`, email).Scan(&user.ID, &user.Email, &user.Role, &passwordHash, &active, &failed, &lockedUntil)
+	`, email).Scan(&user.ID, &user.Email, &user.Role, &passwordHash, &active, &failed, &lockedUntil, &mfaEnabledAt)
 	if err != nil && !errors.Is(err, sql.ErrNoRows) {
 		s.logger.Error("administrator lookup failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
@@ -204,7 +224,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 		return
 	}
-	if err := s.audit(r, tx, user.ID, "admin.login", "admin_user", user.ID, "success"); err != nil {
+	if err := s.audit(r, tx, user.ID, "admin.login.password", "admin_user", user.ID, "success"); err != nil {
 		writeError(w, http.StatusInternalServerError, "authentication_unavailable")
 		return
 	}
@@ -213,7 +233,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	s.setCookies(w, rawSession, rawCSRF, expires)
-	writeJSON(w, http.StatusOK, map[string]any{"data": user, "csrf_header": "X-ID-X-CSRF-Token"})
+	writeJSON(w, http.StatusOK, map[string]any{"data": map[string]any{"user": user, "mfa_required": mfaEnabledAt.Valid, "enrollment_required": !mfaEnabledAt.Valid}, "csrf_header": "X-ID-X-CSRF-Token"})
 }
 
 func (s *Server) me(w http.ResponseWriter, r *http.Request) {
@@ -226,7 +246,7 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
-	if !s.validOrigin(r) || !s.validCSRF(r) {
+	if !s.validOrigin(r) || !s.validCSRFPending(r) {
 		writeError(w, http.StatusForbidden, "csrf_validation_failed")
 		return
 	}
@@ -246,21 +266,44 @@ func (s *Server) logout(w http.ResponseWriter, r *http.Request) {
 	w.WriteHeader(http.StatusNoContent)
 }
 
+func (s *Server) authenticatePending(r *http.Request) (adminIdentity, []byte, string, bool) {
+	cookie, err := r.Cookie(sessionCookie)
+	if err != nil || cookie.Value == "" {
+		return adminIdentity{}, nil, "", false
+	}
+	hash := sha256.Sum256([]byte(cookie.Value))
+	var user adminIdentity
+	var csrfHash []byte
+	var sessionID string
+	err = s.db.QueryRowContext(r.Context(), `
+		SELECT u.id::text, u.email, u.role, s.csrf_token_hash, s.id::text
+		FROM admin_sessions s
+		JOIN admin_users u ON u.id = s.admin_user_id
+		WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active = TRUE
+	`, hash[:]).Scan(&user.ID, &user.Email, &user.Role, &csrfHash, &sessionID)
+	if err != nil {
+		return adminIdentity{}, nil, "", false
+	}
+	return user, csrfHash, sessionID, true
+}
+
 func (s *Server) authenticate(r *http.Request) (adminIdentity, []byte, bool) {
+	user, csrfHash, _, ok := s.authenticatePending(r)
+	if !ok {
+		return adminIdentity{}, nil, false
+	}
 	cookie, err := r.Cookie(sessionCookie)
 	if err != nil || cookie.Value == "" {
 		return adminIdentity{}, nil, false
 	}
 	hash := sha256.Sum256([]byte(cookie.Value))
-	var user adminIdentity
-	var csrfHash []byte
+	var verified bool
 	err = s.db.QueryRowContext(r.Context(), `
-		SELECT u.id::text, u.email, u.role, s.csrf_token_hash
-		FROM admin_sessions s
-		JOIN admin_users u ON u.id = s.admin_user_id
-		WHERE s.token_hash = $1 AND s.revoked_at IS NULL AND s.expires_at > now() AND u.is_active = TRUE
-	`, hash[:]).Scan(&user.ID, &user.Email, &user.Role, &csrfHash)
-	if err != nil {
+		SELECT mfa_verified_at IS NOT NULL
+		FROM admin_sessions
+		WHERE token_hash = $1 AND revoked_at IS NULL AND expires_at > now()
+	`, hash[:]).Scan(&verified)
+	if err != nil || !verified {
 		return adminIdentity{}, nil, false
 	}
 	return user, csrfHash, true
@@ -282,6 +325,37 @@ func (s *Server) validCSRF(r *http.Request) bool {
 	}
 	actual := sha256.Sum256([]byte(cookie.Value))
 	return subtle.ConstantTimeCompare(actual[:], expectedHash) == 1
+}
+
+func (s *Server) validCSRFPending(r *http.Request) bool {
+	_, expectedHash, _, ok := s.authenticatePending(r)
+	if !ok {
+		return false
+	}
+	cookie, err := r.Cookie(csrfCookie)
+	if err != nil || cookie.Value == "" {
+		return false
+	}
+	header := r.Header.Get("X-ID-X-CSRF-Token")
+	if header == "" || subtle.ConstantTimeCompare([]byte(header), []byte(cookie.Value)) != 1 {
+		return false
+	}
+	actual := sha256.Sum256([]byte(cookie.Value))
+	return subtle.ConstantTimeCompare(actual[:], expectedHash) == 1
+}
+
+func (s *Server) withPendingSession(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if _, _, _, ok := s.authenticatePending(r); !ok {
+			writeError(w, http.StatusUnauthorized, "authentication_required")
+			return
+		}
+		if !s.validOrigin(r) || !s.validCSRFPending(r) {
+			writeError(w, http.StatusForbidden, "csrf_validation_failed")
+			return
+		}
+		next.ServeHTTP(w, r)
+	})
 }
 
 func (s *Server) validOrigin(r *http.Request) bool {
