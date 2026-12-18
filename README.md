@@ -141,13 +141,13 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - Public officer directory search by published agency, state, LGA, command, and officer name; only verified and explicitly published records are displayed.
 - Identification choice: known, unavailable, or partial.
 - Nigeria agency selector and state / FCT list.
-- Encounter location, date/time, narrative, optional officer / vehicle details, and optional evidence file selection.
+- Encounter location, date/time, narrative, optional officer / vehicle details, and a disabled evidence-upload placeholder.
 - Anonymous or confidential choice with conditional contact fields.
 - Client-side required-field validation and an explicit prototype-only review preview.
 
 The public officer directory reads verified records from the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured yet.
 
-**Important:** the report form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
+**Important:** the browser report form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. A separate backend complaint API foundation exists but is disabled by default and is not connected to the form. No public live reporting service, case-review workspace, secure evidence storage, or verified referral integration is available. Do not use this prototype for a real complaint.
 
 ## Stage 1 implementation progress
 
