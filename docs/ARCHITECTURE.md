@@ -1,0 +1,217 @@
+# ID-X System Architecture
+
+**Status:** Architecture baseline for the current prototype and first backend implementation. This document distinguishes implemented components from planned capabilities; it is not a claim that the platform is production-ready.
+
+## 1. Purpose and system boundaries
+
+ID-X is a citizen-facing officer-identification and public-accountability platform, initially focused on Nigeria. It is intended to help people:
+
+- Find public enforcement personnel and agencies only where records have been verified and explicitly published.
+- Record an encounter even when an officer's name, service number, or visible identification is unavailable.
+- Submit a complaint through an appropriately protected workflow and receive a private reference.
+- Follow referral and officially confirmed outcomes when those workflows are implemented.
+
+ID-X is an information, documentation, and case-routing platform. It is not an emergency dispatch service, investigative authority, criminal court, or disciplinary body. An allegation is not a finding of guilt. Only an authorised institution can investigate and impose sanctions.
+
+## 2. Architecture at a glance
+
+The intended system is divided into the following logical areas:
+
+1. **Public web experience** — landing page, safety information, public agency/officer directory, and citizen-facing encounter/reporting journeys.
+2. **HTTP API** — Go service that validates requests, applies access rules, coordinates business workflows, and returns public or authorised data.
+3. **PostgreSQL data layer** — authoritative persistence for directory records, jurisdictions, sources, verification history, administrator accounts/sessions, audit events, and (in a later stage) complaint/case metadata.
+4. **Administrator workspace** — same-origin dashboard served by the Go API for authorised directory submissions, independent verification, and explicit publication.
+5. **Evidence and privacy services (planned)** — restricted evidence storage, metadata minimisation, retention/deletion, access auditing, and incident response.
+6. **External institutional routing (planned)** — controlled referral and follow-up with agency commands or legally authorised oversight bodies. No integration should be represented as active until it exists and is verified.
+
+### Current implementation versus target architecture
+
+| Area | Current state |
+| --- | --- |
+| Go HTTP API | Implemented for health, public directory reads, and administrator workflows. |
+| PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
+| Public directory | Read-only API endpoints exist; public search experience and reviewed Nigeria state/LGA reference import remain incomplete. |
+| Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
+| Complaint intake and case tracking | Not implemented in the backend. The current browser reporting prototype does not transmit or save reports. |
+| Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
+| Agency referral and outcomes | Not implemented as a live integration. |
+| Production deployment | Not performed. No live user database has been migrated and no live data testing has taken place. |
+
+## 3. Technology and repository structure
+
+The current backend is written in **Go 1.23+** and uses **PostgreSQL 15+**. The PostgreSQL driver is pgx. Password hashing uses Argon2id through the Go crypto library.
+
+Important repository areas:
+
+- `backend/` — Go API, migration runner, administrator bootstrap command, tests, and backend setup instructions.
+- `backend/cmd/api/` — HTTP API entry point.
+- `backend/cmd/migrate/` — numbered SQL migration runner.
+- `backend/cmd/admin-bootstrap/` — one-time first-administrator provisioning command.
+- `database/migrations/` — ordered SQL schema migrations.
+- `docs/` — architecture, administrator access design, and other engineering/security documentation.
+- Root-level prototype web assets — current static citizen-facing prototype. The exact frontend structure may evolve as the public application is implemented.
+
+The Go service embeds and serves the administrator web assets on the API origin. This keeps cookie-authenticated administrator requests same-origin.
+
+## 4. Main application areas
+
+### 4.1 Public directory
+
+The directory data model is designed around:
+
+- Agencies and their commands/units.
+- Jurisdictions and their hierarchy (country, state/FCT, and LGA levels as applicable).
+- Officer records and official identifiers.
+- Supporting source records.
+- Verification history and publication state.
+
+Public read endpoints currently include:
+
+- `GET /api/v1/agencies`
+- `GET /api/v1/agencies/{agencyID}/commands`
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}`
+
+Public responses are deliberately restricted. They return only enabled, verified, publicly listed records backed by approved sources; sensitive identifiers, internal notes, evidence, and restricted fields must not be exposed. Empty results are expected until authoritative records have been reviewed and explicitly published.
+
+New submissions fail closed: they are not automatically verified, enabled, or publicly visible.
+
+### 4.2 Administrator workspace and directory governance
+
+The administrator interface is available at `/admin` on the Go API origin. Its current responsibilities are:
+
+- Authenticate existing administrators; there is no public administrator sign-up.
+- Apply server-side role checks with deny-by-default behaviour.
+- Submit supporting sources, agencies, commands, and officers.
+- Place submissions in independent review queues.
+- Prevent a submitter from approving their own submission.
+- Keep verification separate from publication.
+- Allow publication only to authorised roles and only after source/parent eligibility checks.
+- Record administrative actions in the audit trail.
+
+The initial role model is:
+
+| Role | Intended responsibility |
+| --- | --- |
+| `platform_admin` | Platform configuration and high-privilege administration. |
+| `directory_manager` | Prepare and submit directory records; cannot self-approve. |
+| `verifier` | Independently review source material and submitted records. |
+| `auditor` | Review permitted audit and administrative history without write authority. |
+
+The server, not the browser, is authoritative for permissions. Hiding a button in the UI is not an access-control mechanism.
+
+### 4.3 Citizen encounter and complaint journeys
+
+The citizen-facing prototype includes a guided report preview with known/unavailable/partial officer identification, agency and location details, encounter narrative, optional evidence selection, and anonymous/confidential choices.
+
+This is currently a **non-submitting prototype**. It does not create a report, upload a file, generate a case reference, or contact an agency.
+
+The target complaint architecture will be implemented separately from the public directory:
+
+- Validate and accept a report without requiring an officer name or service number.
+- Capture agency (including “not sure”), state, LGA, landmark, encounter location/type, date and approximate time, and narrative.
+- Accept optional officer description, unit/vehicle details, witness information with consent, and evidence.
+- Separate confidential reporter contact data from ordinary case content and restrict access to it.
+- Issue a private case reference and maintain an auditable status timeline.
+- Support controlled referral to an appropriate agency or authorised oversight body.
+- Apply proportionate duplicate, abuse, and threat review without treating an allegation as established fact.
+
+Anonymous reporting must not be described as absolutely untraceable. Before submission, the product must explain the technical/security metadata collected, its purpose, retention, access, and legally authorised disclosure limits. No informal identity lookup or disclosure is permitted.
+
+### 4.4 Evidence handling (planned)
+
+Evidence upload is not implemented. When designed, it must use private storage and short-lived, authorised access rather than public file URLs. The implementation must address:
+
+- File type and size validation, malware scanning, and safe processing.
+- Encryption in transit and at rest.
+- Access controls and audit events for view, download, and export.
+- Evidence integrity metadata and chain-of-custody procedures appropriate to the product's role.
+- Retention, deletion, backup, and incident-response policies.
+- Separation of raw evidence from public directory data and public pages.
+
+## 5. Data architecture and integrity
+
+PostgreSQL is the source of truth for implemented backend data. Schema changes are delivered as ordered SQL migration files.
+
+The migration runner:
+
+- Applies numbered migrations in order.
+- Records migration versions and SHA-256 checksums.
+- Uses a PostgreSQL advisory lock to avoid concurrent migration runs.
+- Applies each migration and its ledger record transactionally.
+- Rejects edits to migrations that have already been applied; changes must be added as a new migration.
+
+Integration tests use a disposable PostgreSQL database. Never point migration tests at a production or valuable database.
+
+The directory's trust model is **source → submission → independent review → explicit publication**. Verification and publication are separate decisions. Parent eligibility is checked again by the API/database when publishing dependent records.
+
+The reviewed Nigeria state/LGA reference dataset has not yet been imported. Until then, jurisdiction selectors and jurisdiction-linked directory workflows remain incomplete.
+
+## 6. Security architecture
+
+Implemented administrator controls include:
+
+- Argon2id password hashing.
+- Cryptographically random opaque session tokens; only token digests are stored.
+- SameSite session cookies and Secure cookies by default.
+- Strict configured Origin checks and CSRF validation for state-changing requests.
+- Database-backed failed-login lockout.
+- Server-side role middleware with deny-by-default access.
+- Transactional audit events for relevant administrative operations.
+- No default administrator and no public administrator registration; initial provisioning is a one-time CLI operation.
+
+These controls are an implementation foundation, not a completed production security review. Outstanding work includes MFA, account recovery, session-management/revocation workflows, distributed rate limiting, stronger operational alerting, independent security testing, and reviewed backup/restore and incident-response procedures.
+
+Secrets and credentials must be supplied through environment configuration or a secrets manager, never committed to the repository. Use a dedicated disposable development database for local migration and integration testing.
+
+## 7. Privacy, fairness, and governance
+
+Privacy and due process are architectural requirements, not optional UI copy:
+
+- Minimise personal data and separate reporter identity from complaint content.
+- Restrict and audit privileged access to identity data, evidence, and security metadata.
+- Do not publish home addresses, private phone numbers, family details, reporter identities, witness contact details, or raw evidence.
+- Do not publish allegations as findings or create public misconduct rankings.
+- Provide correction/challenge routes for inaccurate directory records.
+- Publish only lawfully disclosable, officially confirmed outcomes after due process and review.
+- Define retention, deletion, lawful basis, access rights, and disclosure processes with qualified Nigerian legal/privacy advice before live reporting.
+- Do not ask citizens to confront officers or put themselves at risk to collect evidence.
+
+## 8. API and request-flow principles
+
+All request paths should follow this order:
+
+1. Parse and validate input at the HTTP boundary.
+2. Authenticate the caller where required.
+3. Authorise the requested action on the server.
+4. Apply domain rules and state-transition checks.
+5. Read/write through the persistence layer using parameterised database operations and transactions where consistency requires them.
+6. Record the required audit event in the same transaction as the protected state change.
+7. Return only fields the caller is permitted to see.
+
+Public directory reads are intentionally narrower than administrator operations. Future complaint endpoints must use separate permissions and data-access boundaries; an agency case handler must not automatically gain access to reporter identity or platform security logs.
+
+## 9. Testing and delivery
+
+The backend supports:
+
+```powershell
+cd backend
+go test ./...
+go vet ./...
+```
+
+PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` points to a disposable database. GitHub Actions provisions a temporary PostgreSQL service for backend/migration CI.
+
+Changes should be delivered in focused branches and pull requests. Review the diff and test results, wait for required checks to pass, then merge. Documentation must be updated when architecture, endpoints, security boundaries, or implementation status changes.
+
+No live database migration, production deployment, or live complaint testing has been performed.
+
+## 10. Roadmap and architectural sequence
+
+1. **Complete Stage 1 directory foundations:** import reviewed Nigeria state/FCT/LGA reference data; provide validated jurisdiction selectors; build public directory search/filtering by agency, state, LGA, command, and officer name.
+2. **Stage 2 citizen protection:** deliver reviewed Nigerian legal/safety guidance and a safe post-event encounter log, including the unidentified-officer path.
+3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
+4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.
+5. **Before live use:** complete MFA, account recovery, distributed rate limiting, operational controls, backup/restore drills, independent security review, and qualified Nigerian legal/privacy review.
+
+Architecture status should be revised as implementation changes. Planned capabilities must remain labelled as planned until code, tests, and operational controls demonstrate they exist.
