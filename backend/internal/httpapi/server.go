@@ -14,13 +14,14 @@ type Server struct {
 	db             *sql.DB
 	logger         *slog.Logger
 	complaintCipher *complaints.Cipher
+	complaintIntakeEnabled bool
 }
 
 func New(db *sql.DB, logger *slog.Logger) http.Handler {
-	return NewWithComplaintEncryptionKey(db, logger, nil)
+	return NewWithComplaintSettings(db, logger, nil, false)
 }
 
-func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKey []byte) http.Handler {
+func NewWithComplaintSettings(db *sql.DB, logger *slog.Logger, encryptionKey []byte, intakeEnabled bool) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -32,7 +33,7 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 			logger.Error("complaint encryption configuration invalid", "error", err)
 		}
 	}
-	s := &Server{db: db, logger: logger, complaintCipher: complaintCipher}
+	s := &Server{db: db, logger: logger, complaintCipher: complaintCipher, complaintIntakeEnabled: intakeEnabled}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
