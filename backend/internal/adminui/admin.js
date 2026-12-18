@@ -618,7 +618,7 @@ document.querySelector("#refresh").addEventListener("click", async () => {
   dashboardError.hidden = true;
   try {
     if (!["case_manager", "privacy_officer"].includes(currentRole)) await loadSummary();
-    if (activeQueue === "complaints") await loadComplaintQueue();
+    if (activeQueue === "complaints") { clearComplaintPanels(); await loadComplaintQueue(); }
     else await loadQueue(activeQueue);
   } catch (error) { dashboardError.textContent = error.message; dashboardError.hidden = false; }
 });
