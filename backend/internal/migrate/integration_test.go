@@ -332,15 +332,16 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	var anonymousID, anonymousMode, anonymousStatus string
 	var anonymousUnknown bool
 	var narrativeCiphertext, locationDetailsCiphertext, witnessDetailsCiphertext []byte
+	var witnessConsentConfirmed bool
 	if err := db.QueryRowContext(ctx, `
 		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext,
-		       location_details_ciphertext, witness_details_ciphertext
+		       location_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed
 		FROM complaints WHERE case_reference_hash = $1
-	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext, &locationDetailsCiphertext, &witnessDetailsCiphertext); err != nil {
+	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext, &locationDetailsCiphertext, &witnessDetailsCiphertext, &witnessConsentConfirmed); err != nil {
 		t.Fatalf("read anonymous complaint row: %v", err)
 	}
 	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown ||
-		len(locationDetailsCiphertext) == 0 || len(witnessDetailsCiphertext) == 0 ||
+		len(locationDetailsCiphertext) == 0 || len(witnessDetailsCiphertext) == 0 || !witnessConsentConfirmed ||
 		bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) ||
 		bytes.Contains(locationDetailsCiphertext, []byte(anonymousReport["location_details"].(string))) ||
 		bytes.Contains(witnessDetailsCiphertext, []byte(anonymousReport["witness_details"].(string))) {
@@ -594,6 +595,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if !strings.Contains(caseDetail.Body.String(), confidentialReport["narrative"].(string)) ||
 		!strings.Contains(caseDetail.Body.String(), confidentialReport["location_details"].(string)) ||
 		!strings.Contains(caseDetail.Body.String(), confidentialReport["witness_details"].(string)) ||
+		!strings.Contains(caseDetail.Body.String(), `"witness_consent_confirmed":true`) ||
 		strings.Contains(caseDetail.Body.String(), "reporter@example.test") {
 		t.Fatal("case detail must decrypt complaint content but never return confidential contact")
 	}
