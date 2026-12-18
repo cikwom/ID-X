@@ -257,7 +257,7 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT o.id::text, o.full_name, o.official_rank_or_title, a.name,
-		       c.name, j.name, o.verification_status
+		       c.name, CASE WHEN j.jurisdiction_type = 'lga' AND parent_state.name IS NOT NULL THEN parent_state.name || ' · ' || j.name ELSE j.name END, o.verification_status
 		FROM officers o
 		JOIN agencies a ON a.id = o.agency_id
 		JOIN directory_sources officer_src ON officer_src.id = o.source_id AND officer_src.review_status = 'approved'
@@ -278,6 +278,15 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 		   SELECT 1 FROM directory_sources jurisdiction_source
 		   WHERE jurisdiction_source.id = j.source_id
 		     AND jurisdiction_source.review_status = 'approved'
+		 )
+		LEFT JOIN jurisdictions parent_state
+		  ON parent_state.id = CASE WHEN j.jurisdiction_type = 'lga' THEN j.parent_id ELSE j.id END
+		 AND parent_state.jurisdiction_type = 'state'
+		 AND parent_state.verification_status = 'verified'
+		 AND EXISTS (
+		   SELECT 1 FROM directory_sources parent_state_source
+		   WHERE parent_state_source.id = parent_state.source_id
+		     AND parent_state_source.review_status = 'approved'
 		 )
 		WHERE o.public_listing_enabled = TRUE
 		  AND o.verification_status = 'verified'
