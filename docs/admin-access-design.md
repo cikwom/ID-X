@@ -2,7 +2,7 @@
 
 ## Scope of this slice
 
-ID-X now implements administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, role middleware, directory workflows, and append-only audit events. The first administrator is provisioned through a one-time bootstrap command; additional scoped roles are provisioned through an audited operator-only CLI. Complaint case access is implemented as role-restricted APIs; the complaint workspace is not yet connected to the browser dashboard.
+ID-X now implements administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, role middleware, directory workflows, and append-only audit events. The first administrator is provisioned through a one-time bootstrap command; additional scoped roles are provisioned through an audited operator-only CLI. Complaint case access is implemented as role-restricted APIs and is now available through a role-aware complaint workspace in the `/admin` browser dashboard.
 
 ## Roles and least privilege
 
@@ -45,4 +45,4 @@ Role names in the schema are not permission enforcement. Every API route must us
 
 The migration creates tables only. It creates no users, sessions, or live agency data. Apply it only to a disposable test database during CI until a real environment, backup/restore procedure, secrets management, privacy retention policy, and qualified Nigerian legal/privacy review are in place.
 
-Before live use, conduct an independent security review of account recovery, MFA policy, session revocation, CSRF/origin validation, rate limiting, audit retention, database privileges, complaint/contact role separation, and incident response. The complaint administration API is not yet connected to the `/admin` browser UI.
+Before live use, conduct an independent security review of account recovery, MFA policy, session revocation, CSRF/origin validation, rate limiting, audit retention, database privileges, complaint/contact role separation, and incident response. The complaint administration API is connected to the `/admin` browser UI; the public report form and reporter status screens remain separate unfinished work.
