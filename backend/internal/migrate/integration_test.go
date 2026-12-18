@@ -268,16 +268,30 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		"jurisdiction_id": kanoID,
 		"location_type": "checkpoint",
 		"landmark": "Near Dala market",
+		"location_details": "Northbound checkpoint beside the market entrance",
 		"encounter_date": "2026-12-15",
 		"approximate_time": "10:30",
 		"officer_identification_status": "unavailable",
 		"officer_description": "Dark uniform; name tag not visible",
 		"unit_vehicle_details": "White vehicle with partial unit marking",
+		"witness_details": "One nearby shopkeeper agreed to be identified as a witness",
+		"witness_consent": true,
 		"narrative": "An officer stopped me at a checkpoint and would not identify himself.",
 	}
 	anonymousBody, err := json.Marshal(anonymousReport)
 	if err != nil {
 		t.Fatal(err)
+	}
+	invalidWitnessReport := make(map[string]any, len(anonymousReport))
+	for key, value := range anonymousReport {
+		invalidWitnessReport[key] = value
+	}
+	invalidWitnessReport["witness_consent"] = false
+	invalidWitnessBody, _ := json.Marshal(invalidWitnessReport)
+	invalidWitnessResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(invalidWitnessResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", invalidWitnessBody))
+	if invalidWitnessResponse.Code != http.StatusBadRequest {
+		t.Fatalf("witness details without consent must be rejected, got %d", invalidWitnessResponse.Code)
 	}
 	wrongContentType := httptest.NewRecorder()
 	complaintAPI.ServeHTTP(wrongContentType, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
@@ -306,14 +320,18 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	anonymousHash := sha256.Sum256([]byte(anonymousResult.CaseReference))
 	var anonymousID, anonymousMode, anonymousStatus string
 	var anonymousUnknown bool
-	var narrativeCiphertext []byte
+	var narrativeCiphertext, locationDetailsCiphertext, witnessDetailsCiphertext []byte
 	if err := db.QueryRowContext(ctx, `
-		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext
+		SELECT id::text, reporter_mode, status, agency_unknown, narrative_ciphertext,
+		       location_details_ciphertext, witness_details_ciphertext
 		FROM complaints WHERE case_reference_hash = $1
-	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext); err != nil {
+	`, anonymousHash[:]).Scan(&anonymousID, &anonymousMode, &anonymousStatus, &anonymousUnknown, &narrativeCiphertext, &locationDetailsCiphertext, &witnessDetailsCiphertext); err != nil {
 		t.Fatalf("read anonymous complaint row: %v", err)
 	}
-	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown || bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) {
+	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown ||
+		bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) ||
+		bytes.Contains(locationDetailsCiphertext, []byte(anonymousReport["location_details"].(string))) ||
+		bytes.Contains(witnessDetailsCiphertext, []byte(anonymousReport["witness_details"].(string))) {
 		t.Fatal("anonymous complaint fields were not stored with the expected privacy protections")
 	}
 	var anonymousContactCount int
