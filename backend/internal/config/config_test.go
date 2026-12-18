@@ -29,6 +29,7 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
 	t.Setenv("PORT", "")
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "")
 
 	cfg, err := Load()
 	if err != nil {
@@ -50,6 +51,14 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 	if string(cfg.ComplaintEncryptionKey) != string(key) {
 		t.Fatal("decoded complaint encryption key does not match")
 	}
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "true")
+	cfg, err = Load()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !cfg.ComplaintIntakeEnabled {
+		t.Fatal("complaint intake should be enabled only when explicitly configured")
+	}
 }
 
 func TestLoadRejectsInvalidComplaintEncryptionKey(t *testing.T) {
@@ -57,5 +66,14 @@ func TestLoadRejectsInvalidComplaintEncryptionKey(t *testing.T) {
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "not-base64!")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected invalid complaint encryption key to be rejected")
+	}
+}
+
+func TestLoadRejectsEnabledComplaintIntakeWithoutKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected enabled complaint intake without an encryption key to be rejected")
 	}
 }
