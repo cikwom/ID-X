@@ -182,6 +182,73 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("expected 44 Kano LGAs in selector, got %d", len(lgasPayload.Data))
 	}
 
+	// Seed one verified, public test officer to exercise all directory filters.
+	var testSourceID, testAgencyID, testCommandID, testLGAID string
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO directory_sources (source_type, title, source_url, issuing_body, review_status, checked_at)
+		VALUES ('official_website', 'Integration directory source', 'https://example.test/id-x-directory', 'Integration Tests', 'approved', now())
+		RETURNING id::text
+	`).Scan(&testSourceID); err != nil {
+		t.Fatalf("create test directory source: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO agencies (code, name, verification_status, source_id, verified_at, is_enabled)
+		VALUES ('TEST_DIRECTORY', 'Integration Test Agency', 'verified', $1::uuid, now(), TRUE)
+		RETURNING id::text
+	`, testSourceID).Scan(&testAgencyID); err != nil {
+		t.Fatalf("create test directory agency: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		INSERT INTO agency_commands (agency_id, jurisdiction_id, command_type, name, verification_status, source_id, verified_at, is_enabled)
+		VALUES ($1::uuid, $2::uuid, 'state', 'Kano Integration Command', 'verified', $3::uuid, now(), TRUE)
+		RETURNING id::text
+	`, testAgencyID, kanoID, testSourceID).Scan(&testCommandID); err != nil {
+		t.Fatalf("create test directory command: %v", err)
+	}
+	if err := db.QueryRowContext(ctx, `
+		SELECT lga.id::text
+		FROM jurisdictions AS lga
+		JOIN jurisdictions AS state ON state.id = lga.parent_id
+		WHERE state.code = 'NG020' AND lga.name = 'Dala' AND lga.jurisdiction_type = 'lga'
+	`).Scan(&testLGAID); err != nil {
+		t.Fatalf("find Kano Dala LGA: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO officers (
+			agency_id, command_id, jurisdiction_id, full_name, official_rank_or_title,
+			public_role_description, verification_status, source_id, verified_at, public_listing_enabled
+		)
+		VALUES ($1::uuid, $2::uuid, $3::uuid, 'Amina Test Officer', 'Inspector',
+		        'Integration test record only', 'verified', $4::uuid, now(), TRUE)
+	`, testAgencyID, testCommandID, testLGAID, testSourceID); err != nil {
+		t.Fatalf("create test public officer: %v", err)
+	}
+
+	checkOfficerSearch := func(query string) {
+		t.Helper()
+		response := httptest.NewRecorder()
+		api.ServeHTTP(response, httptest.NewRequest(http.MethodGet, "/api/v1/officers?"+query, nil))
+		if response.Code != http.StatusOK {
+			t.Fatalf("officer search %q returned %d: %s", query, response.Code, response.Body.String())
+		}
+		var payload struct {
+			Data []struct {
+				Name string `json:"name"`
+			} `json:"data"`
+		}
+		if err := json.NewDecoder(response.Body).Decode(&payload); err != nil {
+			t.Fatalf("decode officer search %q: %v", query, err)
+		}
+		if len(payload.Data) != 1 || payload.Data[0].Name != "Amina Test Officer" {
+			t.Fatalf("officer search %q should return the test officer exactly once, got %+v", query, payload.Data)
+		}
+	}
+	checkOfficerSearch("agency_id=" + testAgencyID)
+	checkOfficerSearch("jurisdiction_id=" + kanoID) // State filter includes officers assigned to its LGAs.
+	checkOfficerSearch("jurisdiction_id=" + testLGAID)
+	checkOfficerSearch("command_id=" + testCommandID)
+	checkOfficerSearch("q=Amina%20Test%20Officer")
+
 	var adminCount int
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM admin_users").Scan(&adminCount); err != nil {
 		t.Fatal(err)
