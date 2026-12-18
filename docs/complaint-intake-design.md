@@ -91,7 +91,7 @@ Implemented administrator endpoints:
 - `POST /api/v1/admin/complaints/{complaintID}/contact` — decrypts confidential contact data for privacy officers/platform admins with a required reason code.
 - `GET /api/v1/admin/complaints/{complaintID}/audit` — returns the access/action audit trail to case managers, privacy officers, auditors, and platform admins.
 
-Case views, queue views, status changes, contact access/denials, and audit-trail views are written to the append-only complaint audit log and the administrator audit log. Contact data is never included in case-detail responses. The `/admin` browser dashboard is connected to these APIs. The public report form and reporter case-reference/status screens are still not connected.
+Case views, queue views, status changes, contact access/denials, and audit-trail views are written to the append-only complaint audit log and the administrator audit log. Contact data is never included in case-detail responses. The `/admin` browser dashboard is connected to these APIs. The public report form and reporter case-reference/status screens are also connected to the feature-gated public API; they do not accept reports while intake is disabled.
 
 Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
 
@@ -131,4 +131,4 @@ This migration does not notify or refer cases to agencies. Referral requires ver
 - [ ] Implement private evidence storage and malware scanning before enabling uploads.
 - [ ] Verify official agency referral routes before enabling notifications or referrals.
 
-The public browser form is not yet connected. No real complaint has been accepted, no live database has been migrated, and no agency has been contacted.
+The public browser form and status screen are connected, but intake remains disabled by default. No real complaint has been accepted, no live database has been migrated, and no agency has been contacted.
