@@ -31,7 +31,7 @@ The intended system is divided into the following logical areas:
 | Go HTTP API | Implemented for health, public directory reads, and administrator workflows. |
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
 | Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
-| Administrator workspace | Served at `/admin`; directory login, queues, submission/review/publication controls are implemented. Complaint review/contact-access APIs and scoped roles exist, but the complaint browser workspace is not yet connected. |
+| Administrator workspace | Served at `/admin`; directory login, queues, submission/review/publication controls, and a role-aware complaint workspace are implemented. Complaint details, separate contact access, and audit history are exposed according to server-enforced roles. |
 | Complaint intake and case tracking | Gated backend intake and status-only lookup are implemented but disabled by default. The public report preview is not connected; no case-handler workspace, evidence storage, or agency referral exists. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
 | Agency referral and outcomes | Not implemented as a live integration. |
