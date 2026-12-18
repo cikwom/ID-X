@@ -398,6 +398,9 @@ func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool
 		input.OfficerIdentificationStatus != "unavailable" && input.OfficerIdentificationStatus != "unknown" {
 		return nil, nil, false
 	}
+	if input.OfficerIdentificationStatus == "known" && input.OfficerName == "" && input.ServiceNumber == "" {
+		return nil, nil, false
+	}
 	if runeLength(input.AgencyOther) > 120 || runeLength(input.Landmark) > 160 ||
 		runeLength(input.LocationDetails) > 240 || runeLength(input.WitnessDetails) > 500 ||
 		(input.WitnessDetails != "" && !input.WitnessConsent) ||
