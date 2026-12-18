@@ -32,7 +32,7 @@ The intended system is divided into the following logical areas:
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
 | Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
 | Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
-| Complaint intake and case tracking | Not implemented in the backend. The report preview does not submit or save reports; a separate encounter-note tool only downloads a local text file. |
+| Complaint intake and case tracking | Gated backend intake and status-only lookup are implemented but disabled by default. The public report preview is not connected; no case-handler workspace, evidence storage, or agency referral exists. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
 | Agency referral and outcomes | Not implemented as a live integration. |
 | Production deployment | Not performed. No live user database has been migrated and no live data testing has taken place. |
@@ -102,6 +102,8 @@ The server, not the browser, is authoritative for permissions. Hiding a button i
 
 ### 4.3 Citizen encounter and complaint journeys
 
+The backend now exposes a feature-gated complaint intake API and status-only case-reference lookup. The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true` plus a base64-encoded 32-byte `ID_X_COMPLAINT_ENCRYPTION_KEY`. It supports anonymous/confidential modes and reports with unavailable or partial officer identification. Narrative, officer details, landmark, alternate agency labels, and confidential contact data are AES-256-GCM encrypted; contact data is stored separately. Only a hash of the random case reference is stored. The status lookup returns only status and public status events. The public report form is not connected yet, and there is no case review workspace, rate limiting, evidence storage, or referral integration. See `docs/complaint-intake-design.md`.
+
 The public page now includes a draft citizen safety guide and a local-only encounter-note download. The guide is based on the Police Act 2020 and official constitutional / agency references, clearly limits Police Act claims to police-specific procedures, and remains subject to qualified Nigerian legal review. The encounter-note tool downloads a plain-text file locally; it does not use local storage, transmit content, create a case reference, or contact an agency. See `docs/citizen-safety-guidance.md` for the source register and review checklist.
 
 The citizen-facing prototype includes a guided report preview with known/unavailable/partial officer identification, agency and location details, encounter narrative, optional evidence selection, and anonymous/confidential choices.
@@ -133,7 +135,7 @@ Evidence upload is not implemented. When designed, it must use private storage a
 
 ## 5. Data architecture and integrity
 
-PostgreSQL is the source of truth for implemented backend data. Schema changes are delivered as ordered SQL migration files.
+PostgreSQL is the source of truth for implemented backend data. Schema changes are delivered as ordered SQL migration files, including `0004_complaint_intake_foundation.sql` for encrypted complaint records and status/audit history.
 
 The migration runner:
 
@@ -162,7 +164,7 @@ Implemented administrator controls include:
 - Transactional audit events for relevant administrative operations.
 - No default administrator and no public administrator registration; initial provisioning is a one-time CLI operation.
 
-These controls are an implementation foundation, not a completed production security review. Outstanding work includes MFA, account recovery, session-management/revocation workflows, distributed rate limiting, stronger operational alerting, independent security testing, and reviewed backup/restore and incident-response procedures.
+Complaint fields are encrypted at application level with AES-256-GCM when the gated intake is enabled; missing keys fail closed. These controls are an implementation foundation, not a completed production security review. Outstanding work includes MFA, account recovery, session-management/revocation workflows, distributed rate limiting, stronger operational alerting, independent security testing, and reviewed backup/restore and incident-response procedures.
 
 Secrets and credentials must be supplied through environment configuration or a secrets manager, never committed to the repository. Use a dedicated disposable development database for local migration and integration testing.
 
@@ -213,7 +215,7 @@ No live database migration, production deployment, or live complaint testing has
 
 1. **Stage 1 directory foundations are implemented:** verified jurisdiction reference data, public search/filtering by agency, state, LGA, command, and officer name, plus administrator verification and publication workflows.
 2. **Stage 2 citizen protection:** a draft safety guide and local-only post-event note download are implemented; qualified Nigerian legal review and agency-specific law checks remain mandatory before live use.
-3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
+3. **Stage 3 complaint management:** the encrypted, feature-gated intake and status-only reference lookup are implemented. Next: connect the public form, add role-restricted case review/contact access, distributed rate limiting, private evidence handling, and controlled referral.
 4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.
 5. **Before live use:** complete MFA, account recovery, distributed rate limiting, operational controls, backup/restore drills, independent security review, and qualified Nigerian legal/privacy review.
 
