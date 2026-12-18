@@ -83,6 +83,55 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("expected 37 verified states and 774 verified LGAs (812 verified rows including Nigeria), got states=%d lgas=%d verified=%d", stateCount, lgaCount, verifiedCount)
 	}
 
+
+	expectedLGAByState := map[string]int{
+		"Abia": 17, "Adamawa": 21, "Akwa Ibom": 31, "Anambra": 21,
+		"Bauchi": 20, "Bayelsa": 8, "Benue": 23, "Borno": 27,
+		"Cross River": 18, "Delta": 25, "Ebonyi": 13, "Edo": 18,
+		"Ekiti": 16, "Enugu": 17, "Federal Capital Territory": 6,
+		"Gombe": 11, "Imo": 27, "Jigawa": 27, "Kaduna": 23,
+		"Kano": 44, "Katsina": 34, "Kebbi": 21, "Kogi": 21,
+		"Kwara": 16, "Lagos": 20, "Nasarawa": 13, "Niger": 25,
+		"Ogun": 20, "Ondo": 18, "Osun": 30, "Oyo": 33,
+		"Plateau": 17, "Rivers": 23, "Sokoto": 23, "Taraba": 16,
+		"Yobe": 17, "Zamfara": 14,
+	}
+	countRows, err := db.QueryContext(ctx, `
+		SELECT state.name, count(lga.id)
+		FROM jurisdictions AS state
+		LEFT JOIN jurisdictions AS lga
+		  ON lga.parent_id = state.id AND lga.jurisdiction_type = 'lga'
+		WHERE state.jurisdiction_type = 'state' AND state.country_code = 'NG'
+		GROUP BY state.id, state.name
+	`)
+	if err != nil {
+		t.Fatal(err)
+	}
+	seenStateCounts := 0
+	for countRows.Next() {
+		var name string
+		var count int
+		if err := countRows.Scan(&name, &count); err != nil {
+			countRows.Close()
+			t.Fatal(err)
+		}
+		expected, ok := expectedLGAByState[name]
+		if !ok || count != expected {
+			countRows.Close()
+			t.Fatalf("unexpected LGA count for %s: got %d, expected %d (known=%t)", name, count, expected, ok)
+		}
+		delete(expectedLGAByState, name)
+		seenStateCounts++
+	}
+	if err := countRows.Err(); err != nil {
+		countRows.Close()
+		t.Fatal(err)
+	}
+	countRows.Close()
+	if seenStateCounts != 37 || len(expectedLGAByState) != 0 {
+		t.Fatalf("expected all 37 INEC state/FCT LGA totals to match; rows=%d missing=%v", seenStateCounts, expectedLGAByState)
+	}
+
 	// Exercise the public jurisdiction selectors against the migrated data.
 	api := httpapi.New(db, nil)
 	stateResponse := httptest.NewRecorder()
