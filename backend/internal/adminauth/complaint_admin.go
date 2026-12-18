@@ -63,7 +63,8 @@ func (s *Server) complaintReviewQueue(w http.ResponseWriter, r *http.Request) {
 	items := make([]complaintQueueItem, 0)
 	for rows.Next() {
 		var item complaintQueueItem
-		var encounterDate, approximateTime sql.NullTime
+		var encounterDate sql.NullTime
+		var approximateTime sql.NullString
 		if err := rows.Scan(&item.ID, &item.CaseReferenceHint, &item.Status, &item.ReporterMode,
 			&item.Agency, &item.Jurisdiction, &item.LocationType, &encounterDate,
 			&approximateTime, &item.OfficerIdentificationStatus, &item.CreatedAt); err != nil {
@@ -77,7 +78,10 @@ func (s *Server) complaintReviewQueue(w http.ResponseWriter, r *http.Request) {
 			item.EncounterDate = &value
 		}
 		if approximateTime.Valid {
-			value := approximateTime.Time.Format("15:04")
+			value := strings.TrimSpace(approximateTime.String)
+			if len(value) >= 5 {
+				value = value[:5]
+			}
 			item.ApproximateTime = &value
 		}
 		items = append(items, item)
@@ -137,7 +141,8 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 	var keyVersion int16
 	var agencyLabelCipher, landmarkCipher, officerNameCipher, serviceNumberCipher []byte
 	var officerDescriptionCipher, unitVehicleCipher, narrativeCipher []byte
-	var encounterDate, approximateTime sql.NullTime
+	var encounterDate sql.NullTime
+	var approximateTime sql.NullString
 	var createdAt, updatedAt time.Time
 	err = tx.QueryRowContext(r.Context(), `
 		SELECT c.case_reference_hint, c.status, c.reporter_mode,
@@ -236,7 +241,11 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		encounterDateValue = encounterDate.Time.Format("2006-01-02")
 	}
 	if approximateTime.Valid {
-		approximateTimeValue = approximateTime.Time.Format("15:04")
+		value := strings.TrimSpace(approximateTime.String)
+		if len(value) >= 5 {
+			value = value[:5]
+		}
+		approximateTimeValue = value
 	}
 	data := map[string]any{
 		"id": complaintID, "case_reference_hint": hint, "status": status,
