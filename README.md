@@ -138,6 +138,7 @@ Do not launch public allegation pages or public officer misconduct rankings as p
 The first front-end slice is a static, mobile-responsive reporting experience built with plain HTML, CSS, and JavaScript:
 
 - Landing page and safe-reporting explanation.
+- Public officer directory search by published agency, state, LGA, command, and officer name; only verified and explicitly published records are displayed.
 - Identification choice: known, unavailable, or partial.
 - Nigeria agency selector and state / FCT list.
 - Encounter location, date/time, narrative, optional officer / vehicle details, and optional evidence file selection.
