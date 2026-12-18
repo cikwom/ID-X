@@ -311,7 +311,17 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 			      )
 			    )
 		  ))
-		  AND ($3 = '' OR o.command_id::text = $3)
+		  AND ($3 = '' OR EXISTS (
+			  SELECT 1
+			  FROM agency_commands selected_command
+			  JOIN directory_sources selected_command_source
+			    ON selected_command_source.id = selected_command.source_id
+			   AND selected_command_source.review_status = 'approved'
+			  WHERE selected_command.id::text = $3
+			    AND selected_command.id = o.command_id
+			    AND selected_command.is_enabled = TRUE
+			    AND selected_command.verification_status = 'verified'
+		  ))
 		  AND ($4 = '' OR o.full_name ILIKE '%' || $4 || '%')
 		ORDER BY o.full_name
 		LIMIT 50
