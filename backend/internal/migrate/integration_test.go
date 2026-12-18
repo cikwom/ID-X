@@ -534,8 +534,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		sessionHash := sha256.Sum256([]byte(sessionToken))
 		csrfHash := sha256.Sum256([]byte(csrfToken))
 		if _, err := db.ExecContext(ctx, `
-			INSERT INTO admin_sessions (admin_user_id, token_hash, csrf_token_hash, expires_at)
-			VALUES ($1::uuid, $2, $3, now() + interval '1 hour')
+			INSERT INTO admin_sessions (admin_user_id, token_hash, csrf_token_hash, expires_at, mfa_verified_at)
+			VALUES ($1::uuid, $2, $3, now() + interval '1 hour', now())
 		`, adminID, sessionHash[:], csrfHash[:]); err != nil {
 			t.Fatalf("create %s admin session: %v", role, err)
 		}
