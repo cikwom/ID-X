@@ -293,6 +293,17 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if invalidWitnessResponse.Code != http.StatusBadRequest {
 		t.Fatalf("witness details without consent must be rejected, got %d", invalidWitnessResponse.Code)
 	}
+	invalidKnownReport := make(map[string]any, len(anonymousReport))
+	for key, value := range anonymousReport {
+		invalidKnownReport[key] = value
+	}
+	invalidKnownReport["officer_identification_status"] = "known"
+	invalidKnownBody, _ := json.Marshal(invalidKnownReport)
+	invalidKnownResponse := httptest.NewRecorder()
+	complaintAPI.ServeHTTP(invalidKnownResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", invalidKnownBody))
+	if invalidKnownResponse.Code != http.StatusBadRequest {
+		t.Fatalf("known officer identification without a name or service number must be rejected, got %d", invalidKnownResponse.Code)
+	}
 	wrongContentType := httptest.NewRecorder()
 	complaintAPI.ServeHTTP(wrongContentType, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
 	if wrongContentType.Code != http.StatusUnsupportedMediaType {
