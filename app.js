@@ -17,12 +17,18 @@ function toggleFields() {
   const agencyIsOther = form.elements.agency.value === "other";
   otherAgencyField.hidden = !agencyIsOther;
   form.elements.otherAgency.required = agencyIsOther;
+  if (!agencyIsOther) form.elements.otherAgency.value = "";
   const confidential = form.querySelector('input[name="privacy"]:checked')?.value === "confidential";
   document.querySelector("#contact-fields").hidden = !confidential;
   const preferred = form.elements.preferredContact.value;
   form.elements.preferredContact.required = confidential;
   form.elements.contactEmail.required = confidential && preferred === "email";
   form.elements.contactPhone.required = confidential && preferred === "phone";
+  if (!confidential) {
+    form.elements.contactEmail.value = "";
+    form.elements.contactPhone.value = "";
+    form.elements.preferredContact.value = "";
+  }
   form.elements.witnessConsent.required = form.elements.witnessDetails.value.trim().length > 0;
 }
 form.querySelectorAll('input[name="identification"], input[name="privacy"]').forEach(input => input.addEventListener("change", toggleFields));
