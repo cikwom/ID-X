@@ -1,6 +1,6 @@
 # ID-X Go API
 
-This service provides the Stage 1 public directory API and a feature-gated complaint-intake API foundation. Directory endpoints are read-only; complaint intake is disabled by default and is not yet connected to the public report form. No evidence upload or agency referral is implemented.
+This service provides the Stage 1 public directory API and a feature-gated complaint-intake API. Directory endpoints are read-only; the public report and case-status forms are connected but intake is disabled by default. No evidence upload or agency referral is implemented.
 
 ## Requirements
 
