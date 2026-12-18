@@ -14,6 +14,8 @@ function toggleFields() {
     form.elements.officerName.value = "";
     form.elements.serviceNumber.value = "";
   }
+  const knownWithoutIdentifier = identity === "yes" && !form.elements.officerName.value.trim() && !form.elements.serviceNumber.value.trim();
+  form.elements.officerName.setCustomValidity(knownWithoutIdentifier ? "Enter an officer name or service number, or choose partial information." : "");
   const agencyIsOther = form.elements.agency.value === "other";
   otherAgencyField.hidden = !agencyIsOther;
   form.elements.otherAgency.required = agencyIsOther;
@@ -32,6 +34,8 @@ function toggleFields() {
   form.elements.witnessConsent.required = form.elements.witnessDetails.value.trim().length > 0;
 }
 form.querySelectorAll('input[name="identification"], input[name="privacy"]').forEach(input => input.addEventListener("change", toggleFields));
+form.elements.officerName.addEventListener("input", toggleFields);
+form.elements.serviceNumber.addEventListener("input", toggleFields);
 form.elements.agency.addEventListener("change", () => {
   toggleFields();
   routeHint.textContent = "ID-X records the agency you select; it does not currently refer reports to agencies. Unlisted agencies can be entered as text and encrypted with the report.";
