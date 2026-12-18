@@ -7,12 +7,26 @@ const identity = document.querySelector("#identity");
 const logoutButton = document.querySelector("#logout");
 const queueList = document.querySelector("#queue-list");
 const queueStatus = document.querySelector("#queue-status");
+const complaintWorkspace = document.querySelector("#complaint-workspace");
+const complaintQueueList = document.querySelector("#complaint-queue-list");
+const complaintQueueStatus = document.querySelector("#complaint-queue-status");
+const complaintDetailPanel = document.querySelector("#complaint-detail-panel");
+const complaintDetailContent = document.querySelector("#complaint-detail-content");
+const complaintContactPanel = document.querySelector("#complaint-contact-panel");
+const complaintContactForm = document.querySelector("#complaint-contact-form");
+const complaintContactStatus = document.querySelector("#complaint-contact-status");
+const complaintContactResult = document.querySelector("#complaint-contact-result");
+const complaintAuditPanel = document.querySelector("#complaint-audit-panel");
+const complaintAuditContent = document.querySelector("#complaint-audit-content");
+let currentComplaintID = "";
 
 const roles = {
-  platform_admin: ["agencies", "commands", "officers", "agencies-publish", "commands-publish", "officers-publish"],
+  platform_admin: ["agencies", "commands", "officers", "agencies-publish", "commands-publish", "officers-publish", "complaints"],
   directory_manager: ["agencies-publish", "commands-publish", "officers-publish"],
   verifier: ["agencies", "commands", "officers"],
-  auditor: []
+  auditor: ["complaints"],
+  case_manager: ["complaints"],
+  privacy_officer: ["complaints"]
 };
 const queueConfig = {
   agencies: { endpoint: "/api/v1/admin/agencies/review-queue", singular: "agency", label: "Agencies", name: item => item.name, detail: item => [item.code, item.acronym].filter(Boolean).join(" · "), action: id => `/api/v1/admin/agencies/${id}/review`, mode: "review", count: "agency-count" },
@@ -51,6 +65,8 @@ async function api(path, options = {}) {
   return body.data ?? body;
 }
 function showLogin() {
+  clearComplaintPanels();
+  complaintWorkspace.hidden = true;
   loginView.hidden = false;
   dashboardView.hidden = true;
   identity.hidden = true;
@@ -71,6 +87,7 @@ function showDashboard(user) {
   identity.hidden = false;
   logoutButton.hidden = false;
   document.querySelector("#role-chip").textContent = user.role.replaceAll("_", " ");
+  document.querySelector(".stats-grid").hidden = ["case_manager", "privacy_officer"].includes(currentRole);
   document.querySelectorAll(".tab").forEach(tab => {
     tab.hidden = !(roles[currentRole]?.includes(tab.dataset.queue) ?? false);
   });
@@ -93,12 +110,25 @@ async function loadSummary() {
 }
 function activateQueue(name) {
   activeQueue = name;
-  const config = queueConfig[name];
   document.querySelectorAll(".tab").forEach(tab => {
     const active = tab.dataset.queue === name;
     tab.classList.toggle("active", active);
     tab.setAttribute("aria-selected", String(active));
   });
+  clearComplaintPanels();
+  if (name === "complaints") {
+    document.querySelector("#queue-heading").textContent = "Complaint cases";
+    document.querySelector("#queue-eyebrow").textContent = "RESTRICTED CASE HANDLING";
+    queueStatus.hidden = true;
+    queueList.hidden = true;
+    complaintWorkspace.hidden = false;
+    loadComplaintQueue();
+    return;
+  }
+  complaintWorkspace.hidden = true;
+  queueStatus.hidden = false;
+  queueList.hidden = false;
+  const config = queueConfig[name];
   document.querySelector("#queue-heading").textContent = config.mode === "publish" ? "Ready for publication" : "Review submissions";
   document.querySelector("#queue-eyebrow").textContent = config.mode === "publish" ? "PUBLICATION WORKFLOW" : "VERIFICATION WORKFLOW";
   loadQueue(name);
@@ -175,6 +205,159 @@ async function loadQueue(name) {
     renderQueue(name, queueData[name]);
   } catch (error) {
     queueStatus.textContent = error.message;
+  }
+}
+function clearComplaintPanels() {
+  currentComplaintID = "";
+  complaintDetailPanel.hidden = true;
+  complaintContactPanel.hidden = true;
+  complaintAuditPanel.hidden = true;
+  complaintDetailContent.replaceChildren();
+  complaintContactResult.replaceChildren();
+  complaintContactResult.hidden = true;
+  complaintContactForm.reset();
+  complaintContactStatus.textContent = "";
+  complaintAuditContent.replaceChildren();
+}
+function complaintActionButton(label, className, action) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = className || "button button-outline";
+  button.textContent = label;
+  button.addEventListener("click", action);
+  return button;
+}
+async function loadComplaintQueue() {
+  complaintQueueList.replaceChildren();
+  complaintQueueStatus.textContent = "Loading complaint cases…";
+  try {
+    const items = await api("/api/v1/admin/complaints/review-queue");
+    const cases = Array.isArray(items) ? items : [];
+    setText("complaint-count", cases.length);
+    complaintQueueStatus.textContent = cases.length
+      ? cases.length + " active case" + (cases.length === 1 ? "" : "s") + " · metadata only until you open an authorised action."
+      : "No active complaint cases.";
+    renderComplaintQueue(cases);
+  } catch (error) {
+    complaintQueueStatus.textContent = error.message;
+  }
+}
+function renderComplaintQueue(items) {
+  complaintQueueList.replaceChildren();
+  const canViewCase = ["platform_admin", "case_manager"].includes(currentRole);
+  const canViewContact = ["platform_admin", "privacy_officer"].includes(currentRole);
+  const canViewAudit = ["platform_admin", "case_manager", "privacy_officer", "auditor"].includes(currentRole);
+  for (const item of items) {
+    const card = document.createElement("article");
+    card.className = "queue-card complaint-card";
+    const info = document.createElement("div");
+    appendText(info, "h3", "Case ending " + (item.case_reference_hint || "----"));
+    appendText(info, "p", [item.status, item.reporter_mode, item.agency].filter(Boolean).join(" · "));
+    appendText(info, "p", [item.jurisdiction, item.location_type].filter(Boolean).join(" · "));
+    appendText(info, "p", "Encounter: " + [item.encounter_date || "Date not provided", item.approximate_time || ""].filter(Boolean).join(" "));
+    appendText(info, "p", "Officer identification: " + (item.officer_identification_status || "unknown"));
+    appendText(info, "p", "Received: " + new Date(item.created_at).toLocaleString());
+    const actions = document.createElement("div");
+    actions.className = "queue-actions";
+    if (canViewCase) {
+      actions.append(complaintActionButton("Review case", "button button-outline", () => loadComplaintDetail(item.id)));
+    }
+    if (canViewContact && item.reporter_mode === "confidential") {
+      actions.append(complaintActionButton("Contact access", "button button-outline", () => showComplaintContact(item.id)));
+    }
+    if (canViewAudit) {
+      actions.append(complaintActionButton("Audit trail", "button button-outline", () => loadComplaintAudit(item.id)));
+    }
+    card.append(info, actions);
+    complaintQueueList.append(card);
+  }
+}
+async function loadComplaintDetail(id) {
+  clearComplaintPanels();
+  currentComplaintID = id;
+  complaintDetailPanel.hidden = false;
+  complaintDetailContent.textContent = "Loading restricted case details…";
+  try {
+    const data = await api("/api/v1/admin/complaints/" + encodeURIComponent(id));
+    complaintDetailContent.replaceChildren();
+    appendText(complaintDetailContent, "p", "Case ending " + (data.case_reference_hint || "----") + " · " + data.status, "case-meta");
+    const fields = [
+      ["Reporter mode", data.reporter_mode],
+      ["Agency", data.agency],
+      ["Jurisdiction", data.jurisdiction],
+      ["Encounter location", data.location_type],
+      ["Landmark", data.landmark],
+      ["Encounter date", data.encounter_date],
+      ["Approximate time", data.approximate_time],
+      ["Officer identification", data.officer_identification_status],
+      ["Officer name", data.officer_name],
+      ["Service number", data.service_number],
+      ["Officer description", data.officer_description],
+      ["Unit / vehicle details", data.unit_vehicle_details]
+    ];
+    const list = document.createElement("dl");
+    list.className = "complaint-fields";
+    for (const entry of fields) {
+      appendText(list, "dt", entry[0]);
+      appendText(list, "dd", entry[1] || "Not provided");
+    }
+    complaintDetailContent.append(list);
+    appendText(complaintDetailContent, "h4", "Report narrative");
+    appendText(complaintDetailContent, "p", data.narrative || "No narrative supplied.", "complaint-narrative");
+    if (data.status === "received" && ["platform_admin", "case_manager"].includes(currentRole)) {
+      const markReview = complaintActionButton("Mark as under ID-X review", "button button-primary", async () => {
+        markReview.disabled = true;
+        try {
+          await api("/api/v1/admin/complaints/" + encodeURIComponent(id) + "/status", {
+            method: "POST",
+            body: JSON.stringify({ status: "under_review" })
+          });
+          await Promise.all([loadComplaintQueue(), loadComplaintDetail(id)]);
+          dashboardError.hidden = true;
+        } catch (error) {
+          dashboardError.textContent = error.message;
+          dashboardError.hidden = false;
+          markReview.disabled = false;
+        }
+      });
+      complaintDetailContent.append(markReview);
+      appendText(complaintDetailContent, "p", "This changes only the ID-X review status. It does not refer the report to an agency.", "muted");
+    }
+  } catch (error) {
+    complaintDetailContent.textContent = error.message;
+  }
+}
+function showComplaintContact(id) {
+  clearComplaintPanels();
+  currentComplaintID = id;
+  complaintContactPanel.hidden = false;
+  complaintContactStatus.textContent = "Choose and record a reason before revealing contact details.";
+}
+async function loadComplaintAudit(id) {
+  clearComplaintPanels();
+  currentComplaintID = id;
+  complaintAuditPanel.hidden = false;
+  complaintAuditContent.textContent = "Loading audit history…";
+  try {
+    const items = await api("/api/v1/admin/complaints/" + encodeURIComponent(id) + "/audit");
+    complaintAuditContent.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      complaintAuditContent.textContent = "No audit events are available.";
+      return;
+    }
+    for (const item of items) {
+      const entry = document.createElement("article");
+      entry.className = "audit-item";
+      appendText(entry, "b", item.action || "Action");
+      appendText(entry, "p", [item.actor_type, item.actor, item.outcome].filter(Boolean).join(" · "));
+      appendText(entry, "small", new Date(item.created_at).toLocaleString());
+      if (item.metadata && Object.keys(item.metadata).length) {
+        appendText(entry, "p", JSON.stringify(item.metadata), "audit-metadata");
+      }
+      complaintAuditContent.append(entry);
+    }
+  } catch (error) {
+    complaintAuditContent.textContent = error.message;
   }
 }
 async function reviewItem(name, id, decision, note, approve, reject) {
@@ -385,7 +568,7 @@ loginForm.addEventListener("submit", async event => {
     });
     loginForm.reset();
     showDashboard(data);
-    await loadSummary();
+    if (!["case_manager", "privacy_officer"].includes(currentRole)) await loadSummary();
   } catch (error) {
     loginError.textContent = error.message === "invalid_credentials" ? "Email or password is incorrect." : error.message;
     loginError.hidden = false;
@@ -399,15 +582,50 @@ logoutButton.addEventListener("click", async () => {
   showLogin();
 });
 document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", () => activateQueue(tab.dataset.queue)));
+document.querySelector("#close-complaint-detail").addEventListener("click", clearComplaintPanels);
+document.querySelector("#close-complaint-contact").addEventListener("click", clearComplaintPanels);
+document.querySelector("#close-complaint-audit").addEventListener("click", clearComplaintPanels);
+complaintContactForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!currentComplaintID) return;
+  const reasonCode = new FormData(complaintContactForm).get("reason_code");
+  if (!reasonCode) {
+    complaintContactStatus.textContent = "Choose a reason before continuing.";
+    return;
+  }
+  const submit = complaintContactForm.querySelector("button[type=submit]");
+  submit.disabled = true;
+  complaintContactStatus.textContent = "Recording access and retrieving encrypted contact…";
+  complaintContactResult.replaceChildren();
+  complaintContactResult.hidden = true;
+  try {
+    const data = await api("/api/v1/admin/complaints/" + encodeURIComponent(currentComplaintID) + "/contact", {
+      method: "POST",
+      body: JSON.stringify({ reason_code: reasonCode })
+    });
+    appendText(complaintContactResult, "p", "Preferred contact: " + (data.preferred_contact || "Not specified"));
+    appendText(complaintContactResult, "p", "Email: " + (data.email || "Not provided"));
+    appendText(complaintContactResult, "p", "Phone: " + (data.phone || "Not provided"));
+    complaintContactResult.hidden = false;
+    complaintContactStatus.textContent = "Access recorded in the complaint audit trail. Close this panel when finished.";
+  } catch (error) {
+    complaintContactStatus.textContent = error.message;
+  } finally {
+    submit.disabled = false;
+  }
+});
 document.querySelector("#refresh").addEventListener("click", async () => {
   dashboardError.hidden = true;
-  try { await loadSummary(); await loadQueue(activeQueue); }
-  catch (error) { dashboardError.textContent = error.message; dashboardError.hidden = false; }
+  try {
+    if (!["case_manager", "privacy_officer"].includes(currentRole)) await loadSummary();
+    if (activeQueue === "complaints") await loadComplaintQueue();
+    else await loadQueue(activeQueue);
+  } catch (error) { dashboardError.textContent = error.message; dashboardError.hidden = false; }
 });
 (async function init() {
   try {
     const user = await api("/api/v1/admin/me");
     showDashboard(user);
-    await loadSummary();
+    if (!["case_manager", "privacy_officer"].includes(currentRole)) await loadSummary();
   } catch { showLogin(); }
 })();
