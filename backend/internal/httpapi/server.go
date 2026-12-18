@@ -43,7 +43,7 @@ func NewWithComplaintSettings(db *sql.DB, logger *slog.Logger, encryptionKey []b
 	mux.HandleFunc("GET /api/v1/agencies/{agencyID}/commands", s.listCommands)
 	mux.HandleFunc("GET /api/v1/officers", s.listOfficers)
 	mux.HandleFunc("POST /api/v1/complaints", s.submitComplaint)
-	mux.HandleFunc("GET /api/v1/complaints/{caseReference}/status", s.getComplaintStatus)
+	mux.HandleFunc("POST /api/v1/complaints/status", s.getComplaintStatus)
 	return securityHeaders(mux)
 }
 
