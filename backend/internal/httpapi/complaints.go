@@ -58,6 +58,9 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusServiceUnavailable, "complaint_intake_unavailable")
 		return
 	}
+	if !requireJSONRequest(w, r) {
+		return
+	}
 
 	r.Body = http.MaxBytesReader(w, r.Body, complaintBodyLimit)
 	decoder := json.NewDecoder(r.Body)
