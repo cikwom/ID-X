@@ -68,7 +68,7 @@ CREATE TABLE complaint_reporter_contacts (
 );
 
 CREATE FUNCTION enforce_confidential_contact_only() RETURNS trigger
-LANGUAGE plpgsql AS $
+LANGUAGE plpgsql AS $function$
 DECLARE
     mode TEXT;
 BEGIN
@@ -80,7 +80,7 @@ BEGIN
     END IF;
     RETURN NEW;
 END;
-$;
+$function$;
 
 CREATE TRIGGER complaint_contacts_confidential_only
     BEFORE INSERT OR UPDATE ON complaint_reporter_contacts
