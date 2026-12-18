@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation, feature-gated public intake/status API, and role-restricted complaint administration APIs are implemented. The public browser form and administrator complaint workspace, evidence storage, and agency referral are not implemented.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, and the `/admin` complaint workspace are implemented. The public browser report form, evidence storage, and agency referral are not implemented.
 
 ## 1. Product and trust boundaries
 
@@ -82,7 +82,7 @@ Implemented administrator endpoints:
 - `POST /api/v1/admin/complaints/{complaintID}/contact` — decrypts confidential contact data for privacy officers/platform admins with a required reason code.
 - `GET /api/v1/admin/complaints/{complaintID}/audit` — returns the access/action audit trail to case managers, privacy officers, auditors, and platform admins.
 
-Case views, queue views, status changes, contact access/denials, and audit-trail views are written to the append-only complaint audit log and the administrator audit log. Contact data is never included in case-detail responses. The administrator browser dashboard has not yet been connected to these APIs.
+Case views, queue views, status changes, contact access/denials, and audit-trail views are written to the append-only complaint audit log and the administrator audit log. Contact data is never included in case-detail responses. The `/admin` browser dashboard is connected to these APIs. The public report form and reporter case-reference/status screens are still not connected.
 
 Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
 
