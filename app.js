@@ -238,3 +238,66 @@ async function initialiseDirectory() {
 }
 
 initialiseDirectory();
+
+
+const encounterLogForm = document.querySelector("#encounter-log-form");
+if (encounterLogForm) {
+  const logStateSelect = encounterLogForm.querySelector("#log-state");
+  const logStatus = encounterLogForm.querySelector("#encounter-log-status");
+
+  for (const state of states) {
+    const option = document.createElement("option");
+    option.value = state;
+    option.textContent = state === "FCT" ? "Federal Capital Territory (FCT)" : state;
+    logStateSelect.append(option);
+  }
+
+  const noteValue = value => String(value || "").trim() || "Not provided";
+
+  encounterLogForm.addEventListener("submit", event => {
+    event.preventDefault();
+    if (!encounterLogForm.reportValidity()) return;
+
+    const data = new FormData(encounterLogForm);
+    const lines = [
+      "ID-X — Personal encounter notes",
+      "Created on this device: " + new Date().toLocaleString(),
+      "",
+      "Agency: " + noteValue(data.get("logAgency")),
+      "State / FCT: " + noteValue(data.get("logState")),
+      "LGA / landmark: " + noteValue(data.get("logLandmark")),
+      "Date: " + noteValue(data.get("logDate")),
+      "Approximate time: " + noteValue(data.get("logTime")),
+      "Location type: " + noteValue(data.get("logLocation")),
+      "Officer identification: " + noteValue(data.get("logIdentification")),
+      "",
+      "What happened:",
+      noteValue(data.get("logNarrative")),
+      "",
+      "Officer / unit / vehicle details:",
+      noteValue(data.get("logDetails")),
+      "",
+      "PRIVACY NOTICE",
+      "This note was generated locally in your browser. It was not sent to ID-X or any agency.",
+      "ID-X did not save these entries and did not create a complaint or case reference.",
+      "Keep the downloaded file private. Anyone with access to the file or device may be able to read it."
+    ];
+
+    const blob = new Blob([lines.join("\n")], { type: "text/plain;charset=utf-8" });
+    const objectURL = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    const datePart = noteValue(data.get("logDate")) === "Not provided" ? "undated" : data.get("logDate");
+    link.href = objectURL;
+    link.download = "id-x-encounter-notes-" + datePart + ".txt";
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(objectURL), 1000);
+
+    logStatus.textContent = "Your encounter notes were downloaded to this device. Nothing was sent to ID-X.";
+  });
+
+  encounterLogForm.addEventListener("reset", () => {
+    logStatus.textContent = "";
+  });
+}
