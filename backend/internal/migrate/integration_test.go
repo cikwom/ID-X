@@ -51,8 +51,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 6 {
-		t.Fatalf("expected six applied migrations, got %d", migrationCount)
+	if migrationCount != 7 {
+		t.Fatalf("expected seven applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
