@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation and feature-gated public intake/status API are implemented. The public browser form, authorised case workspace, evidence storage, and agency referral are not implemented.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, and role-restricted complaint administration APIs are implemented. The public browser form and administrator complaint workspace, evidence storage, and agency referral are not implemented.
 
 ## 1. Product and trust boundaries
 
@@ -62,7 +62,31 @@ It must never return narrative, officer details, reporter mode, contact informat
 
 Initial status is `received`. The initial public message must say that the report has been received by ID-X and has **not** been referred to an agency. No referral is automatic.
 
-## 5. Encryption and key management
+## 5. Role-restricted case review and contact access
+
+Migration `0005_complaint_admin_roles.sql` adds three narrowly scoped roles to the existing administrator role set:
+
+| Role | Permitted complaint access |
+| --- | --- |
+| `case_manager` | Review queue and decrypted complaint details; may move a `received` case to `under_review`; cannot read reporter contact details. |
+| `privacy_officer` | May decrypt confidential reporter contact details only with an approved reason code; cannot read complaint narrative or officer details. |
+| `auditor` | May inspect the append-only complaint access audit trail; cannot read complaint content or reporter contact details. |
+| `platform_admin` | May perform case-manager and privacy-officer actions; contact access still requires a reason code and is audited. |
+
+Directory managers and verifiers have no complaint access.
+
+Implemented administrator endpoints:
+- `GET /api/v1/admin/complaints/review-queue` — metadata-only queue, with per-case queue-view audit events.
+- `GET /api/v1/admin/complaints/{complaintID}` — decrypts case content for case managers/platform admins; never returns reporter contact details.
+- `POST /api/v1/admin/complaints/{complaintID}/status` — only permits `received` → `under_review`, with a fixed safe public message. Referral, response, and outcome states remain unavailable until the corresponding official workflows exist.
+- `POST /api/v1/admin/complaints/{complaintID}/contact` — decrypts confidential contact data for privacy officers/platform admins with a required reason code.
+- `GET /api/v1/admin/complaints/{complaintID}/audit` — returns the access/action audit trail to case managers, privacy officers, auditors, and platform admins.
+
+Case views, queue views, status changes, contact access/denials, and audit-trail views are written to the append-only complaint audit log and the administrator audit log. Contact data is never included in case-detail responses. The administrator browser dashboard has not yet been connected to these APIs.
+
+Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
+
+## 6. Encryption and key management
 
 - Use authenticated encryption (AES-256-GCM) for complaint fields and confidential contact payloads.
 - Use unique random nonces and bind ciphertext to the complaint ID and field name as authenticated additional data.
@@ -72,25 +96,26 @@ Initial status is `received`. The initial public message must say that the repor
 - Do not log request bodies, decrypted fields, case references, contact details, or evidence.
 - Key rotation and recovery must be documented and tested before live use. Losing the key can make confidential data permanently unreadable.
 
-## 6. Abuse, anonymity, and fairness
+## 7. Abuse, anonymity, and fairness
 
 The platform must not claim that anonymous reports are impossible to trace. It must also not create a secret identity backdoor. False-report handling should use human review, documented reasons, rate/duplicate signals, and a fair correction process. A report must not be rejected or publicly labelled false solely because an officer disputes it.
 
 Before live use, the platform needs rate limiting that works across instances, abuse monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
-## 7. Evidence and referrals are intentionally deferred
+## 8. Evidence and referrals are intentionally deferred
 
 This migration does not add file uploads or public evidence URLs. Evidence upload must wait until private object storage, file-type/size validation, malware scanning, encryption, access auditing, retention/deletion, and incident response are implemented.
 
 This migration does not notify or refer cases to agencies. Referral requires verified official destinations, authorised case handlers, secure outbound records, delivery/acknowledgement tracking, and a process to correct misrouted reports. ID-X must not claim that an agency has received a report unless delivery is confirmed.
 
-## 8. Required work before live use
+## 9. Required work before live use
 
 - [x] Implement application encryption and fail-closed key configuration.
 - [x] Implement strict request validation and a feature-gated public intake endpoint.
 - [x] Implement random case references and a minimal public status lookup using a POST body so the bearer reference is not placed in the URL.
 - [ ] Add rate limiting, abuse controls, idempotency, and safe error handling.
-- [ ] Create role-restricted case review and separately authorised contact access.
+- [x] Create role-restricted case review and separately authorised contact access APIs.
+- [ ] Connect the case review APIs to the `/admin` browser dashboard.
 - [ ] Audit every view, decrypt, export, status change, and referral.
 - [ ] Define privacy notice, lawful basis, data-subject rights, retention, deletion, and legally authorised disclosure with qualified Nigerian counsel.
 - [ ] Complete an independent security review, backup/restore drill, and incident-response plan.
