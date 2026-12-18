@@ -13,7 +13,7 @@ A person must be able to report an encounter even when the officer's name or ser
 ### Anonymous
 
 - No reporter name, email, phone number, account, or direct contact field is requested.
-- The database must not create a row in `complaint_reporter_contacts` for an anonymous report.
+- The database trigger rejects any `complaint_reporter_contacts` row attached to an anonymous report.
 - Anonymous does **not** mean absolutely untraceable. Hosting, reverse-proxy, network, and security infrastructure may process connection metadata outside the complaint tables. ID-X must explain the actual logging and retention configuration before live use.
 - This foundation does not add a hidden identity lookup or store raw IP addresses in complaint records. Any later abuse-prevention fingerprint must be disclosed, purpose-limited, access-controlled, and subject to an approved retention period. A pseudonymous digest can help detect patterns; it does not prove who submitted a report.
 
