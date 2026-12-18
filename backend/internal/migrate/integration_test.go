@@ -322,6 +322,12 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if anonymousContactCount != 0 {
 		t.Fatalf("anonymous report must not create reporter contact data; got %d rows", anonymousContactCount)
 	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO complaint_reporter_contacts (complaint_id, contact_ciphertext, encryption_key_version)
+		VALUES ($1::uuid, $2, 1)
+	`, anonymousID, []byte("must-not-be-stored")); err == nil {
+		t.Fatal("database must reject contact data attached to an anonymous report")
+	}
 
 	statusLookupBody, _ := json.Marshal(map[string]string{"case_reference": anonymousResult.CaseReference})
 	statusResponse := httptest.NewRecorder()
