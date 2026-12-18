@@ -6,18 +6,33 @@ import (
 	"log/slog"
 	"net/http"
 	"strings"
+
+	"github.com/cikwom/id-x/backend/internal/complaints"
 )
 
 type Server struct {
-	db     *sql.DB
-	logger *slog.Logger
+	db             *sql.DB
+	logger         *slog.Logger
+	complaintCipher *complaints.Cipher
 }
 
 func New(db *sql.DB, logger *slog.Logger) http.Handler {
+	return NewWithComplaintEncryptionKey(db, logger, nil)
+}
+
+func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKey []byte) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
-	s := &Server{db: db, logger: logger}
+	var complaintCipher *complaints.Cipher
+	if len(encryptionKey) > 0 {
+		var err error
+		complaintCipher, err = complaints.NewCipher(encryptionKey)
+		if err != nil {
+			logger.Error("complaint encryption configuration invalid", "error", err)
+		}
+	}
+	s := &Server{db: db, logger: logger, complaintCipher: complaintCipher}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
@@ -26,6 +41,8 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /api/v1/jurisdictions/states/{stateID}/lgas", s.listStateLGAs)
 	mux.HandleFunc("GET /api/v1/agencies/{agencyID}/commands", s.listCommands)
 	mux.HandleFunc("GET /api/v1/officers", s.listOfficers)
+	mux.HandleFunc("POST /api/v1/complaints", s.submitComplaint)
+	mux.HandleFunc("GET /api/v1/complaints/{caseReference}/status", s.getComplaintStatus)
 	return securityHeaders(mux)
 }
 
