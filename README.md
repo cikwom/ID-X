@@ -144,7 +144,9 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - Anonymous or confidential choice with conditional contact fields.
 - Client-side required-field validation and an explicit prototype-only review preview.
 
-**Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
+The public officer directory reads verified records from the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured yet.
+
+**Important:** the report form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
 
 ## Stage 1 implementation progress
 
