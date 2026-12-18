@@ -329,6 +329,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("read anonymous complaint row: %v", err)
 	}
 	if anonymousMode != "anonymous" || anonymousStatus != "received" || anonymousUnknown ||
+		len(locationDetailsCiphertext) == 0 || len(witnessDetailsCiphertext) == 0 ||
 		bytes.Contains(narrativeCiphertext, []byte(anonymousReport["narrative"].(string))) ||
 		bytes.Contains(locationDetailsCiphertext, []byte(anonymousReport["location_details"].(string))) ||
 		bytes.Contains(witnessDetailsCiphertext, []byte(anonymousReport["witness_details"].(string))) {
