@@ -52,7 +52,7 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /api/v1/jurisdictions/states` — verified Nigerian states and the FCT with approved source records.
 - `GET /api/v1/jurisdictions/states/{stateID}/lgas` — verified LGAs for one verified state/FCT.
 - `GET /api/v1/agencies/{agencyID}/commands` — enabled, verified commands with approved source records.
-- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&command_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. State filters include officers assigned to child LGAs; LGA filters match that LGA. Results are limited to 50.
 - `POST /api/v1/admin/sources` — directory managers submit a source for review.
 - `POST /api/v1/admin/agencies` — directory managers submit an agency linked to a pending source.
 - `GET /api/v1/admin/agencies/review-queue` — verifiers view pending agency submissions.
