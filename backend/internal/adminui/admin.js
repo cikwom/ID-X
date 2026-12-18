@@ -61,7 +61,10 @@ function showDashboard(user) {
   queueList.replaceChildren();
   const canSubmit = ["platform_admin", "directory_manager"].includes(currentRole);
   document.querySelector("#submit-workspace").hidden = !canSubmit;
-  if (canSubmit) loadSubmissionAgencies();
+  if (canSubmit) {
+    loadSubmissionAgencies();
+    loadSubmissionJurisdictions();
+  }
   loginView.hidden = true;
   dashboardView.hidden = false;
   identity.textContent = user.email;
@@ -230,6 +233,85 @@ async function loadSubmissionAgencies() {
     }
   }
 }
+
+async function loadSubmissionJurisdictions() {
+  const selectors = [
+    {
+      state: document.querySelector("#command-jurisdiction-state"),
+      lga: document.querySelector("#command-jurisdiction-lga"),
+      hidden: document.querySelector("#command-jurisdiction-id")
+    },
+    {
+      state: document.querySelector("#officer-jurisdiction-state"),
+      lga: document.querySelector("#officer-jurisdiction-lga"),
+      hidden: document.querySelector("#officer-jurisdiction-id")
+    }
+  ];
+  try {
+    const states = await api("/api/v1/jurisdictions/states");
+    for (const selector of selectors) {
+      selector.state.replaceChildren();
+      const placeholder = document.createElement("option");
+      placeholder.value = "";
+      placeholder.textContent = "Choose a state or FCT";
+      selector.state.append(placeholder);
+      for (const state of states) {
+        const option = document.createElement("option");
+        option.value = state.id;
+        option.textContent = state.name;
+        selector.state.append(option);
+      }
+      selector.state.disabled = states.length === 0;
+      selector.lga.replaceChildren();
+      const lgaPlaceholder = document.createElement("option");
+      lgaPlaceholder.value = "";
+      lgaPlaceholder.textContent = "Choose a state first";
+      selector.lga.append(lgaPlaceholder);
+      selector.lga.disabled = true;
+      selector.hidden.value = "";
+      selector.state.onchange = () => loadSubmissionLGAs(selector);
+      selector.lga.onchange = () => {
+        selector.hidden.value = selector.lga.value || selector.state.value;
+      };
+    }
+  } catch (error) {
+    for (const selector of selectors) {
+      selector.state.replaceChildren();
+      const option = document.createElement("option");
+      option.value = "";
+      option.textContent = "Jurisdictions unavailable: " + error.message;
+      selector.state.append(option);
+      selector.state.disabled = true;
+      selector.lga.disabled = true;
+      selector.hidden.value = "";
+    }
+  }
+}
+
+async function loadSubmissionLGAs(selector) {
+  const stateID = selector.state.value;
+  selector.hidden.value = stateID;
+  selector.lga.replaceChildren();
+  const placeholder = document.createElement("option");
+  placeholder.value = "";
+  placeholder.textContent = stateID ? "Use the whole state / FCT" : "Choose a state first";
+  selector.lga.append(placeholder);
+  selector.lga.disabled = !stateID;
+  if (!stateID) return;
+  try {
+    const lgas = await api("/api/v1/jurisdictions/states/" + encodeURIComponent(stateID) + "/lgas");
+    for (const lga of lgas) {
+      const option = document.createElement("option");
+      option.value = lga.id;
+      option.textContent = lga.name;
+      selector.lga.append(option);
+    }
+  } catch (error) {
+    selector.lga.options[0].textContent = error.message;
+    selector.lga.disabled = true;
+  }
+}
+
 async function loadPublishedCommands(agencyId) {
   const select = document.querySelector("#officer-command-id");
   select.replaceChildren();
