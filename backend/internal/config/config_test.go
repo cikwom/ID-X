@@ -16,6 +16,8 @@ func TestLoadRequiresDatabaseURL(t *testing.T) {
 func TestLoadUsesDefaultPort(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://localhost/id_x")
 	t.Setenv("PORT", "")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -63,6 +65,7 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 
 func TestLoadRejectsInvalidComplaintEncryptionKey(t *testing.T) {
 	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "")
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "not-base64!")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected invalid complaint encryption key to be rejected")
