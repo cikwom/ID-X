@@ -49,6 +49,8 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /healthz` — process liveness; does not query the database.
 - `GET /readyz` — database readiness.
 - `GET /api/v1/agencies` — enabled agencies with verified records and approved source records.
+- `GET /api/v1/jurisdictions/states` — verified Nigerian states and the FCT with approved source records.
+- `GET /api/v1/jurisdictions/states/{stateID}/lgas` — verified LGAs for one verified state/FCT.
 - `GET /api/v1/agencies/{agencyID}/commands` — enabled, verified commands with approved source records.
 - `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.
 - `POST /api/v1/admin/sources` — directory managers submit a source for review.
