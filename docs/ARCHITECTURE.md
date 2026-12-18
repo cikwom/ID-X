@@ -30,7 +30,7 @@ The intended system is divided into the following logical areas:
 | --- | --- |
 | Go HTTP API | Implemented for health, public directory reads, and administrator workflows. |
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
-| Public directory | Read-only API endpoints exist; public search experience remains incomplete; verified state/FCT and LGA reference data is imported. |
+| Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
 | Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
 | Complaint intake and case tracking | Not implemented in the backend. The current browser reporting prototype does not transmit or save reports. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
@@ -70,9 +70,9 @@ Public read endpoints currently include:
 - `GET /api/v1/jurisdictions/states` and `GET /api/v1/jurisdictions/states/{stateID}/lgas`
 - `GET /api/v1/agencies`
 - `GET /api/v1/agencies/{agencyID}/commands`
-- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}`
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&command_id={uuid}&q={name}` — public directory search; state filters include officers assigned to child LGAs.
 
-Public responses are deliberately restricted. They return only enabled, verified, publicly listed records backed by approved sources; sensitive identifiers, internal notes, evidence, and restricted fields must not be exposed. Empty results are expected until authoritative records have been reviewed and explicitly published.
+Public responses are deliberately restricted. They return only enabled, verified, publicly listed records backed by approved sources; sensitive identifiers, internal notes, evidence, and restricted fields must not be exposed. The landing-page directory filters by agency, state, LGA, command, and officer name; selecting a state includes officers assigned to its child LGAs. Results are capped at 50 per search. The static public page uses same-origin `/api/v1` requests, so deployment must route those paths to the Go API; this routing and live hosting have not yet been configured.
 
 New submissions fail closed: they are not automatically verified, enabled, or publicly visible.
 
@@ -209,7 +209,7 @@ No live database migration, production deployment, or live complaint testing has
 
 ## 10. Roadmap and architectural sequence
 
-1. **Complete Stage 1 directory foundations:** build public directory search/filtering by agency, state, LGA, command, and officer name. The Nigeria state/FCT and LGA reference hierarchy and verified selectors are now implemented.
+1. **Stage 1 directory foundations are implemented:** verified jurisdiction reference data, public search/filtering by agency, state, LGA, command, and officer name, plus administrator verification and publication workflows.
 2. **Stage 2 citizen protection:** deliver reviewed Nigerian legal/safety guidance and a safe post-event encounter log, including the unidentified-officer path.
 3. **Stage 3 complaint management:** implement secure intake, anonymous/confidential separation, private case references, restricted evidence handling, audit trail, and controlled referral.
 4. **Stage 4 accountability:** add authorised agency workspaces, case status/outcome workflows, and privacy-protected aggregate transparency.

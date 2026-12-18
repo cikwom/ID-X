@@ -48,3 +48,193 @@ form.addEventListener("submit", event => {
   result.append(heading, summary, warning);
   result.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
 });
+
+
+const directoryForm = document.querySelector("#directory-search-form");
+const directoryStatus = document.querySelector("#directory-status");
+const directoryResults = document.querySelector("#directory-results");
+const directoryAgency = document.querySelector("#directory-agency");
+const directoryState = document.querySelector("#directory-state");
+const directoryLGA = document.querySelector("#directory-lga");
+const directoryCommand = document.querySelector("#directory-command");
+const directoryName = document.querySelector("#directory-name");
+
+async function publicAPI(path) {
+  const response = await fetch(path, {
+    headers: { Accept: "application/json" },
+    cache: "no-store"
+  });
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(body.error || "Directory service is unavailable.");
+  return body.data ?? body;
+}
+
+function fillSelect(select, items, placeholder, labelFor) {
+  select.replaceChildren();
+  const first = document.createElement("option");
+  first.value = "";
+  first.textContent = placeholder;
+  select.append(first);
+  for (const item of items) {
+    const option = document.createElement("option");
+    option.value = item.id;
+    option.textContent = labelFor(item);
+    select.append(option);
+  }
+}
+
+async function loadDirectoryCommands() {
+  const agencyID = directoryAgency.value;
+  fillSelect(directoryCommand, [], "All commands");
+  directoryCommand.disabled = !agencyID;
+  if (!agencyID) return;
+  directoryCommand.options[0].textContent = "Loading commands…";
+  try {
+    const commands = await publicAPI("/api/v1/agencies/" + encodeURIComponent(agencyID) + "/commands");
+    if (directoryAgency.value !== agencyID) return;
+    fillSelect(directoryCommand, commands, "All commands", item => item.name);
+    directoryCommand.disabled = commands.length === 0;
+    if (commands.length === 0) directoryCommand.options[0].textContent = "No published commands";
+  } catch {
+    directoryCommand.options[0].textContent = "Commands unavailable";
+    directoryCommand.disabled = true;
+  }
+}
+
+async function loadDirectoryLGAs() {
+  const stateID = directoryState.value;
+  fillSelect(directoryLGA, [], "All LGAs");
+  directoryLGA.disabled = !stateID;
+  if (!stateID) return;
+  directoryLGA.options[0].textContent = "Loading LGAs…";
+  try {
+    const lgas = await publicAPI("/api/v1/jurisdictions/states/" + encodeURIComponent(stateID) + "/lgas");
+    if (directoryState.value !== stateID) return;
+    fillSelect(directoryLGA, lgas, "All LGAs", item => item.name);
+    directoryLGA.disabled = lgas.length === 0;
+    if (lgas.length === 0) directoryLGA.options[0].textContent = "No LGAs available";
+  } catch {
+    directoryLGA.options[0].textContent = "LGAs unavailable";
+    directoryLGA.disabled = true;
+  }
+}
+
+function renderDirectoryResults(items) {
+  directoryResults.replaceChildren();
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "directory-empty";
+    empty.textContent = "No published, verified officer records match this search. Broaden the filters or check again later. ID-X only displays records that have passed review and explicit publication.";
+    directoryResults.append(empty);
+    return;
+  }
+
+  for (const officer of items) {
+    const card = document.createElement("article");
+    card.className = "directory-card";
+    const heading = document.createElement("h3");
+    heading.textContent = officer.name || "Name not available";
+    card.append(heading);
+
+    if (officer.rank_or_title) {
+      const rank = document.createElement("p");
+      rank.className = "directory-rank";
+      rank.textContent = officer.rank_or_title;
+      card.append(rank);
+    }
+
+    const details = document.createElement("dl");
+    const fields = [
+      ["Agency", officer.agency],
+      ["Command / unit", officer.command],
+      ["Jurisdiction", officer.jurisdiction]
+    ];
+    for (const [label, value] of fields) {
+      if (!value) continue;
+      const term = document.createElement("dt");
+      term.textContent = label;
+      const description = document.createElement("dd");
+      description.textContent = value;
+      details.append(term, description);
+    }
+    card.append(details);
+    directoryResults.append(card);
+  }
+}
+
+async function searchDirectory(event) {
+  if (event) event.preventDefault();
+  directoryStatus.textContent = "Searching verified public records…";
+  directoryResults.replaceChildren();
+
+  const params = new URLSearchParams();
+  if (directoryAgency.value) params.set("agency_id", directoryAgency.value);
+  if (directoryLGA.value) params.set("jurisdiction_id", directoryLGA.value);
+  else if (directoryState.value) params.set("jurisdiction_id", directoryState.value);
+  if (directoryCommand.value) params.set("command_id", directoryCommand.value);
+  if (directoryName.value.trim()) params.set("q", directoryName.value.trim());
+
+  try {
+    const suffix = params.toString();
+    const items = await publicAPI("/api/v1/officers" + (suffix ? "?" + suffix : ""));
+    renderDirectoryResults(items);
+    directoryStatus.textContent = items.length
+      ? "Showing " + items.length + (items.length === 50 ? " results (maximum per search)." : " verified officer " + (items.length === 1 ? "record." : "records."))
+      : "No matching public records found.";
+  } catch {
+    directoryStatus.textContent = "The public directory is temporarily unavailable. Please try again later.";
+    const error = document.createElement("div");
+    error.className = "directory-empty";
+    error.textContent = "We could not load directory records. Please retry in a moment.";
+    directoryResults.append(error);
+  }
+}
+
+async function initialiseDirectory() {
+  if (!directoryForm) return;
+  directoryForm.addEventListener("submit", searchDirectory);
+  directoryAgency.addEventListener("change", async () => {
+    await loadDirectoryCommands();
+    searchDirectory();
+  });
+  directoryState.addEventListener("change", async () => {
+    await loadDirectoryLGAs();
+    searchDirectory();
+  });
+  directoryLGA.addEventListener("change", searchDirectory);
+  directoryCommand.addEventListener("change", searchDirectory);
+  directoryForm.addEventListener("reset", () => {
+    Promise.resolve().then(() => {
+      fillSelect(directoryLGA, [], "All LGAs");
+      directoryLGA.disabled = true;
+      fillSelect(directoryCommand, [], "All commands");
+      directoryCommand.disabled = true;
+      searchDirectory();
+    });
+  });
+
+  directoryStatus.textContent = "Loading verified agencies and jurisdictions…";
+  try {
+    const [agencies, states] = await Promise.all([
+      publicAPI("/api/v1/agencies"),
+      publicAPI("/api/v1/jurisdictions/states")
+    ]);
+    fillSelect(directoryAgency, agencies, "All published agencies", item => item.acronym ? item.name + " (" + item.acronym + ")" : item.name);
+    fillSelect(directoryState, states, "All states / FCT", item => item.name);
+    if (agencies.length === 0) {
+      directoryStatus.textContent = "No agencies or officer records have been published yet. The directory will populate only after independent verification and publication.";
+      renderDirectoryResults([]);
+      return;
+    }
+    directoryStatus.textContent = "Search the verified directory. Only approved and published officer records are shown.";
+    await searchDirectory();
+  } catch {
+    directoryStatus.textContent = "Directory filters could not be loaded. Please try again later.";
+    const error = document.createElement("div");
+    error.className = "directory-empty";
+    error.textContent = "Verified agency and location filters are temporarily unavailable.";
+    directoryResults.append(error);
+  }
+}
+
+initialiseDirectory();

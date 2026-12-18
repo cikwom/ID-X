@@ -138,13 +138,16 @@ Do not launch public allegation pages or public officer misconduct rankings as p
 The first front-end slice is a static, mobile-responsive reporting experience built with plain HTML, CSS, and JavaScript:
 
 - Landing page and safe-reporting explanation.
+- Public officer directory search by published agency, state, LGA, command, and officer name; only verified and explicitly published records are displayed.
 - Identification choice: known, unavailable, or partial.
 - Nigeria agency selector and state / FCT list.
 - Encounter location, date/time, narrative, optional officer / vehicle details, and optional evidence file selection.
 - Anonymous or confidential choice with conditional contact fields.
 - Client-side required-field validation and an explicit prototype-only review preview.
 
-**Important:** the form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
+The public officer directory reads verified records from the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured yet.
+
+**Important:** the report form does not submit, transmit, or save reports; does not upload evidence; does not create case references; and does not contact agencies. No live reporting service, secure evidence storage, verified referral integration, or case tracking has been implemented. Do not use this prototype for a real complaint.
 
 ## Stage 1 implementation progress
 
@@ -157,6 +160,7 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
 - [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
 - [x] Import reviewed Nigeria state/LGA reference data and add verified state/LGA selectors.
+- [x] Build public officer directory search and filtering by agency, state, LGA, command, and officer name; expose only verified, explicitly published records.
 - [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).
 - [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
 - [x] Add role-protected aggregate dashboard summary API.
@@ -164,13 +168,12 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add separate verified-but-unpublished queues and audited publication controls for agencies, commands, and officers.
 - [x] Add same-origin administrator forms for sources, agencies, commands, and officers, with published agency/command selectors.
 
-The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending, verified-but-unpublished, and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues plus separate publication queues. Verifiers can approve or reject; platform administrators and directory managers can publish verified records. Commands and officers enter the publication queue only after their parent agency is published. The reviewed Nigeria state/LGA reference hierarchy is imported: 37 states/FCT and 774 LGAs. Public API selectors expose only verified rows with approved source records. See `docs/nigeria-jurisdiction-data.md` for attribution and validation details. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending, verified-but-unpublished, and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues plus separate publication queues. Verifiers can approve or reject; platform administrators and directory managers can publish verified records. Commands and officers enter the publication queue only after their parent agency is published. The reviewed Nigeria state/LGA reference hierarchy is imported: 37 states/FCT and 774 LGAs. Public API selectors expose only verified rows with approved source records. The public landing page now provides searchable officer records by agency, state, LGA, command, and name; it shows only published, verified entries and never exposes service numbers or private fields. See `docs/nigeria-jurisdiction-data.md` for attribution and validation details. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Build public directory search and filtering by agency, state, LGA, command, and officer name.
-2. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
-3. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
+1. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
+2. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
 
 ## Nigeria jurisdiction reference data
 

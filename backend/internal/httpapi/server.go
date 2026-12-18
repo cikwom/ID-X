@@ -248,6 +248,7 @@ type officerResponse struct {
 func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 	agencyID := strings.TrimSpace(r.URL.Query().Get("agency_id"))
 	jurisdictionID := strings.TrimSpace(r.URL.Query().Get("jurisdiction_id"))
+	commandID := strings.TrimSpace(r.URL.Query().Get("command_id"))
 	query := strings.TrimSpace(r.URL.Query().Get("q"))
 	if len(query) > 100 {
 		writeError(w, http.StatusBadRequest, "search_query_too_long")
@@ -256,22 +257,84 @@ func (s *Server) listOfficers(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := s.db.QueryContext(r.Context(), `
 		SELECT o.id::text, o.full_name, o.official_rank_or_title, a.name,
-		       c.name, j.name, o.verification_status
+		       c.name, CASE WHEN j.jurisdiction_type = 'lga' AND parent_state.name IS NOT NULL THEN parent_state.name || ' · ' || j.name ELSE j.name END, o.verification_status
 		FROM officers o
 		JOIN agencies a ON a.id = o.agency_id
 		JOIN directory_sources officer_src ON officer_src.id = o.source_id AND officer_src.review_status = 'approved'
 		JOIN directory_sources agency_src ON agency_src.id = a.source_id AND agency_src.review_status = 'approved'
-		LEFT JOIN agency_commands c ON c.id = o.command_id
-		LEFT JOIN jurisdictions j ON j.id = o.jurisdiction_id
+		LEFT JOIN agency_commands c
+		  ON c.id = o.command_id
+		 AND c.is_enabled = TRUE
+		 AND c.verification_status = 'verified'
+		 AND EXISTS (
+		   SELECT 1 FROM directory_sources command_source
+		   WHERE command_source.id = c.source_id
+		     AND command_source.review_status = 'approved'
+		 )
+		LEFT JOIN jurisdictions j
+		  ON j.id = o.jurisdiction_id
+		 AND j.verification_status = 'verified'
+		 AND EXISTS (
+		   SELECT 1 FROM directory_sources jurisdiction_source
+		   WHERE jurisdiction_source.id = j.source_id
+		     AND jurisdiction_source.review_status = 'approved'
+		 )
+		LEFT JOIN jurisdictions parent_state
+		  ON parent_state.id = CASE WHEN j.jurisdiction_type = 'lga' THEN j.parent_id ELSE j.id END
+		 AND parent_state.jurisdiction_type = 'state'
+		 AND parent_state.verification_status = 'verified'
+		 AND EXISTS (
+		   SELECT 1 FROM directory_sources parent_state_source
+		   WHERE parent_state_source.id = parent_state.source_id
+		     AND parent_state_source.review_status = 'approved'
+		 )
 		WHERE o.public_listing_enabled = TRUE
 		  AND o.verification_status = 'verified'
 		  AND a.is_enabled = TRUE AND a.verification_status = 'verified'
 		  AND ($1 = '' OR o.agency_id::text = $1)
-		  AND ($2 = '' OR o.jurisdiction_id::text = $2)
-		  AND ($3 = '' OR o.full_name ILIKE '%' || $3 || '%')
+		  AND ($2 = '' OR EXISTS (
+			  SELECT 1
+			  FROM jurisdictions selected
+			  JOIN directory_sources selected_source
+			    ON selected_source.id = selected.source_id
+			   AND selected_source.review_status = 'approved'
+			  WHERE selected.id::text = $2
+			    AND selected.country_code = 'NG'
+			    AND selected.verification_status = 'verified'
+			    AND selected.jurisdiction_type IN ('state', 'lga')
+			    AND (
+			      o.jurisdiction_id = selected.id
+			      OR (
+			        selected.jurisdiction_type = 'state'
+			        AND EXISTS (
+			          SELECT 1
+			          FROM jurisdictions officer_lga
+			          JOIN directory_sources lga_source
+			            ON lga_source.id = officer_lga.source_id
+			           AND lga_source.review_status = 'approved'
+			          WHERE officer_lga.id = o.jurisdiction_id
+			            AND officer_lga.parent_id = selected.id
+			            AND officer_lga.jurisdiction_type = 'lga'
+			            AND officer_lga.verification_status = 'verified'
+			        )
+			      )
+			    )
+		  ))
+		  AND ($3 = '' OR EXISTS (
+			  SELECT 1
+			  FROM agency_commands selected_command
+			  JOIN directory_sources selected_command_source
+			    ON selected_command_source.id = selected_command.source_id
+			   AND selected_command_source.review_status = 'approved'
+			  WHERE selected_command.id::text = $3
+			    AND selected_command.id = o.command_id
+			    AND selected_command.is_enabled = TRUE
+			    AND selected_command.verification_status = 'verified'
+		  ))
+		  AND ($4 = '' OR o.full_name ILIKE '%' || $4 || '%')
 		ORDER BY o.full_name
 		LIMIT 50
-	`, agencyID, jurisdictionID, query)
+	`, agencyID, jurisdictionID, commandID, query)
 	if err != nil {
 		s.logger.Error("directory officer query failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "directory_unavailable")

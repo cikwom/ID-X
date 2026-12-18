@@ -42,7 +42,7 @@ go vet ./...
 
 PostgreSQL integration tests run when `ID_X_TEST_DATABASE_URL` is set. They apply migrations to the supplied database, run the migration command twice, and verify directory seed state plus administrator access schema constraints. The test database must be disposable: the migration test expects a fresh database and creates project tables.
 
-GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit and integration tests on backend or migration changes.
+GitHub Actions checks the public JavaScript syntax when root web assets change, and provisions a temporary PostgreSQL 16 service to run Go unit/integration tests plus `go vet` on backend, migration, or public asset changes.
 
 ## Endpoints
 
@@ -52,7 +52,7 @@ GitHub Actions provisions a temporary PostgreSQL 16 service and runs both unit a
 - `GET /api/v1/jurisdictions/states` — verified Nigerian states and the FCT with approved source records.
 - `GET /api/v1/jurisdictions/states/{stateID}/lgas` — verified LGAs for one verified state/FCT.
 - `GET /api/v1/agencies/{agencyID}/commands` — enabled, verified commands with approved source records.
-- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. Results are limited to 50.
+- `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&command_id={uuid}&q={name}` — publicly listed, verified officers with approved source records. State filters include officers assigned to child LGAs; LGA filters match that LGA. Results are limited to 50.
 - `POST /api/v1/admin/sources` — directory managers submit a source for review.
 - `POST /api/v1/admin/agencies` — directory managers submit an agency linked to a pending source.
 - `GET /api/v1/admin/agencies/review-queue` — verifiers view pending agency submissions.
@@ -69,7 +69,7 @@ Directory responses deliberately omit service numbers, internal notes, evidence 
 
 ## Administrator workspace
 
-The Go API serves the administrator interface at `/admin` from embedded assets on the same origin as the API. It uses the existing administrator session cookies, reads the CSRF cookie only to send the required request header, and never stores passwords or session tokens in browser storage. The dashboard shows aggregate counts, role-aware agency/command/officer review queues, separate publication queues, and submission forms for supporting sources, agencies, commands, and officers. Submission forms are visible only to platform administrators and directory managers. The forms load published agencies and commands for parent selection; jurisdiction IDs remain optional until reviewed Nigeria geography data is imported. Approve/reject actions are available to verifiers and platform administrators; publish actions are available only to directory managers and platform administrators. Each state-changing action is confirmed in the browser where appropriate and recorded by the existing transactional audit API. It does not provide public administrator registration.
+The Go API serves the administrator interface at `/admin` from embedded assets on the same origin as the API. It uses the existing administrator session cookies, reads the CSRF cookie only to send the required request header, and never stores passwords or session tokens in browser storage. The dashboard shows aggregate counts, role-aware agency/command/officer review queues, separate publication queues, and submission forms for supporting sources, agencies, commands, and officers. Submission forms are visible only to platform administrators and directory managers. The forms load published agencies and commands for parent selection and verified state/LGA selectors for jurisdiction assignment. Jurisdiction remains optional; selecting only a state assigns the state, while selecting an LGA assigns the more specific LGA. Approve/reject actions are available to verifiers and platform administrators; publish actions are available only to directory managers and platform administrators. Each state-changing action is confirmed in the browser where appropriate and recorded by the existing transactional audit API. It does not provide public administrator registration.
 
 Publication queues include only verified records whose supporting source has been approved. Commands and officers are withheld until their parent agency is already published. Publishing a record is separate from verification, and all publish endpoints re-check eligibility in the database before changing public visibility. Serve the page from the API origin (the included Go server does this at `/admin`) so the strict same-origin cookie policy is preserved.
 

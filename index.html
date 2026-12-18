@@ -12,7 +12,7 @@
 <body>
   <header class="site-header">
     <a class="brand" href="#" aria-label="ID-X home"><span class="brand-mark">ID</span><span>ID-X<small>PUBLIC ACCOUNTABILITY</small></span></a>
-    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a href="#safety">Your safety</a><a class="nav-cta" href="#report">Report an encounter</a></nav>
+    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a class="nav-directory" href="#directory">Find an officer</a><a href="#safety">Your safety</a><a class="nav-cta" href="#report">Report an encounter</a></nav>
   </header>
 
   <main>
@@ -37,6 +37,41 @@
       <div><span>01 / DOCUMENT</span><b>Tell us what you remember</b></div>
       <div><span>02 / ROUTE</span><b>Identify the relevant command</b></div>
       <div><span>03 / ACCOUNT</span><b>Track acknowledgement and updates</b></div>
+    </section>
+
+
+    <section class="directory-section" id="directory" aria-labelledby="directory-heading">
+      <div class="section-heading">
+        <div><p class="eyebrow">PUBLIC OFFICER DIRECTORY</p><h2 id="directory-heading">Find a verified officer</h2><p class="directory-intro">Search public records by agency, location, command or officer name. No account is required.</p></div>
+        <span class="step-count">VERIFIED RECORDS ONLY</span>
+      </div>
+      <div class="notice directory-notice"><span aria-hidden="true">ⓘ</span><p><b>Trust and accuracy matter.</b> Only officers with reviewed sources and explicit publication approval appear here. Unverified submissions and private identifiers are never shown.</p></div>
+      <form id="directory-search-form" class="directory-search">
+        <div class="directory-filters">
+          <label>Agency
+            <select id="directory-agency" name="agency"><option value="">All published agencies</option></select>
+          </label>
+          <label>State / FCT
+            <select id="directory-state" name="state"><option value="">All states / FCT</option></select>
+          </label>
+          <label>Local Government Area
+            <select id="directory-lga" name="lga" disabled><option value="">All LGAs</option></select>
+          </label>
+          <label>Command / unit
+            <select id="directory-command" name="command" disabled><option value="">All commands</option></select>
+          </label>
+          <label class="directory-name-filter">Officer name
+            <input id="directory-name" name="officer_name" type="search" maxlength="100" placeholder="Search by full or partial name">
+          </label>
+        </div>
+        <div class="directory-actions">
+          <button type="submit">Search directory <span aria-hidden="true">→</span></button>
+          <button type="reset" class="directory-reset">Clear filters</button>
+        </div>
+      </form>
+      <p id="directory-status" class="directory-status" role="status" aria-live="polite">Loading verified directory filters…</p>
+      <div id="directory-results" class="directory-results" aria-live="polite"></div>
+      <p class="directory-note">Results show up to 50 matching public records. A blank directory means no officer records have been approved and published yet; it does not mean there are no officers serving in that area.</p>
     </section>
 
     <section class="report-section" id="report">
