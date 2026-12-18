@@ -31,7 +31,7 @@ The intended system is divided into the following logical areas:
 | Go HTTP API | Implemented for health, public directory reads, and administrator workflows. |
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
 | Public directory | Read-only search and filtering by agency, state, LGA, command, and officer name are implemented; only verified, explicitly published records are returned. Verified state/FCT and LGA reference data is imported. |
-| Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
+| Administrator workspace | Served at `/admin`; directory login, queues, submission/review/publication controls are implemented. Complaint review/contact-access APIs and scoped roles exist, but the complaint browser workspace is not yet connected. |
 | Complaint intake and case tracking | Gated backend intake and status-only lookup are implemented but disabled by default. The public report preview is not connected; no case-handler workspace, evidence storage, or agency referral exists. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
 | Agency referral and outcomes | Not implemented as a live integration. |
@@ -96,9 +96,11 @@ The initial role model is:
 | `platform_admin` | Platform configuration and high-privilege administration. |
 | `directory_manager` | Prepare and submit directory records; cannot self-approve. |
 | `verifier` | Independently review source material and submitted records. |
-| `auditor` | Review permitted audit and administrative history without write authority. |
+| `auditor` | Review permitted audit and administrative history without write authority or complaint-content access. |
+| `case_manager` | Review complaint content and move a received case into ID-X review; cannot access reporter contact details. |
+| `privacy_officer` | Access confidential reporter contact details only with a recorded reason; cannot read complaint narrative. |
 
-The server, not the browser, is authoritative for permissions. Hiding a button in the UI is not an access-control mechanism.
+The server, not the browser, is authoritative for permissions. Hiding a button in the UI is not an access-control mechanism. Complaint endpoints apply separate case-manager, privacy-officer, auditor, and platform-admin permissions. Additional scoped accounts are provisioned through the audited operator-only `go run ./cmd/admin-provision` command; no account-management UI exists yet.
 
 ### 4.3 Citizen encounter and complaint journeys
 
@@ -114,7 +116,7 @@ The API is disabled by default and requires `ID_X_COMPLAINT_INTAKE_ENABLED=true`
 
 The anonymous path does not request contact details and does not create a confidential-contact row. Anonymous reporting is not promised to be absolutely untraceable because infrastructure may process connection metadata. The application does not store raw IP addresses or create a hidden identity lookup. Any future abuse fingerprinting must be disclosed and have an approved retention/access policy.
 
-Remaining work includes connecting the public form, implementing role-restricted case review and separately audited contact access, adding distributed rate limiting and abuse controls, and building secure evidence storage and verified agency referral. The API is not ready for public/production use.
+Role-restricted case review and separately audited contact access are now implemented as API endpoints: case managers can read complaint content but not contacts; privacy officers can read contact data only with a reason code; auditors can read the audit trail; platform admins can access both with a reason for contact access. Status can only move from `received` to `under_review` with a fixed public message. Referral and outcome states remain unavailable until official delivery/confirmation workflows exist. Remaining work includes connecting these APIs to `/admin` and the public form, adding distributed rate limiting and abuse controls, and building secure evidence storage and verified agency referral. The API is not ready for public/production use.
 
 ### 4.4 Evidence handling (planned)
 
