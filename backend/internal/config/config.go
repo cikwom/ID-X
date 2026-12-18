@@ -12,6 +12,7 @@ type Config struct {
 	Port                    string
 	ComplaintEncryptionKey []byte
 	ComplaintIntakeEnabled bool
+	AdminMFAEncryptionKey []byte
 }
 
 func Load() (Config, error) {
@@ -44,10 +45,21 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("complaint intake requires ID_X_COMPLAINT_ENCRYPTION_KEY")
 	}
 
+	mfaKeyValue := strings.TrimSpace(os.Getenv("ID_X_ADMIN_MFA_ENCRYPTION_KEY"))
+	var adminMFAEncryptionKey []byte
+	if mfaKeyValue != "" {
+		decoded, err := base64.StdEncoding.DecodeString(mfaKeyValue)
+		if err != nil || len(decoded) != 32 {
+			return Config{}, fmt.Errorf("ID_X_ADMIN_MFA_ENCRYPTION_KEY must be base64-encoded 32-byte key material")
+		}
+		adminMFAEncryptionKey = decoded
+	}
+
 	return Config{
 		DatabaseURL:            databaseURL,
 		Port:                   port,
 		ComplaintEncryptionKey: complaintEncryptionKey,
 		ComplaintIntakeEnabled: complaintIntakeEnabled,
+		AdminMFAEncryptionKey: adminMFAEncryptionKey,
 	}, nil
 }
