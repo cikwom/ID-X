@@ -174,6 +174,10 @@ The administrator schema is now backed by initial login/session endpoints and a 
 3. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
 4. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
 
+## Architecture
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system architecture, component boundaries, data and security design, current implementation status, and staged roadmap.
+
 ## Development and contribution
 
 Implementation decisions should be documented as the project evolves. Keep changes in focused feature branches, run relevant checks, open pull requests, and merge only after reviewing the diff and test results.
