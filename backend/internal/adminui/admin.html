@@ -76,7 +76,9 @@
             <label>Command type<select name="command_type" required><option value="headquarters">Headquarters</option><option value="state">State command</option><option value="area">Area command</option><option value="sector">Sector</option><option value="unit">Unit</option><option value="other">Other</option></select></label>
             <label>Supporting source ID<input id="command-source-id" name="source_id" required placeholder="Create a source above first"></label>
             <label>Parent command ID (optional)<input name="parent_command_id"></label>
-            <label>Jurisdiction ID (optional)<input name="jurisdiction_id"></label>
+            <label>State / FCT (optional)<select id="command-jurisdiction-state"><option value="">Choose a state or FCT</option></select></label>
+            <label>LGA (optional)<select id="command-jurisdiction-lga" disabled><option value="">Choose a state first</option></select></label>
+            <input id="command-jurisdiction-id" name="jurisdiction_id" type="hidden">
             <label>Public contact URL (optional)<input name="public_contact_url" type="url" maxlength="2048"></label>
             <label>Public phone (optional)<input name="public_phone" maxlength="40"></label>
             <button class="button button-primary" type="submit">Submit command for review</button>
@@ -90,7 +92,9 @@
             <label>Official rank or title<input name="official_rank_or_title" maxlength="100"></label>
             <label>Public role description<textarea name="public_role_description" maxlength="1000" rows="3"></textarea></label>
             <label>Supporting source ID<input id="officer-source-id" name="source_id" required placeholder="Create a source above first"></label>
-            <label>Jurisdiction ID (optional)<input name="jurisdiction_id"></label>
+            <label>State / FCT (optional)<select id="officer-jurisdiction-state"><option value="">Choose a state or FCT</option></select></label>
+            <label>LGA (optional)<select id="officer-jurisdiction-lga" disabled><option value="">Choose a state first</option></select></label>
+            <input id="officer-jurisdiction-id" name="jurisdiction_id" type="hidden">
             <button class="button button-primary" type="submit">Submit officer for review</button>
             <p id="officer-form-status" class="form-status" role="status" aria-live="polite"></p>
           </form>

@@ -156,23 +156,25 @@ The first front-end slice is a static, mobile-responsive reporting experience bu
 - [x] Add transactional numbered migration runner, checksum ledger, advisory locking, and disposable PostgreSQL CI integration tests.
 - [x] Add administrator account, session-token digest, and append-only audit-event schema foundation (no default administrator).
 - [x] Implement administrator login, Argon2id password verification, opaque sessions, CSRF/Origin checks, lockout, role middleware, and one-time audited first-admin provisioning.
-- [ ] Import reviewed Nigeria state/LGA reference data.
+- [x] Import reviewed Nigeria state/LGA reference data and add verified state/LGA selectors.
 - [x] Add role-protected, audited agency/source submission, independent verifier review, and explicit publication gating (API foundation).
 - [x] Add role-protected, audited command and officer submission, independent verifier review, and explicit publication gates (API foundation).
 - [x] Add role-protected aggregate dashboard summary API.
 - [x] Build and serve the same-origin browser-based administrator dashboard UI with secure login, role-aware review queues, summary counts, and audited approve/reject actions.
 - [x] Add separate verified-but-unpublished queues and audited publication controls for agencies, commands, and officers.
 - [x] Add same-origin administrator forms for sources, agencies, commands, and officers, with published agency/command selectors.
-- [ ] Import reviewed Nigeria state/LGA reference data.
 
-The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending, verified-but-unpublished, and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues plus separate publication queues. Verifiers can approve or reject; platform administrators and directory managers can publish verified records. Commands and officers enter the publication queue only after their parent agency is published. The reviewed Nigeria state/LGA import is still pending. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
+The administrator schema is now backed by initial login/session endpoints and a one-time CLI bootstrap path. Agency, command, and officer submission routes are role-protected and audited. Independent verifiers cannot approve their own submissions, and records remain unpublished until a separate explicit publication action. A role-protected dashboard summary API provides pending, verified-but-unpublished, and published counts. The browser-based dashboard is served by the Go API at `/admin`, uses same-origin session cookies and CSRF protection, and supports role-aware agency/command/officer review queues plus separate publication queues. Verifiers can approve or reject; platform administrators and directory managers can publish verified records. Commands and officers enter the publication queue only after their parent agency is published. The reviewed Nigeria state/LGA reference hierarchy is imported: 37 states/FCT and 774 LGAs. Public API selectors expose only verified rows with approved source records. See `docs/nigeria-jurisdiction-data.md` for attribution and validation details. See `backend/README.md` and `docs/admin-access-design.md` for setup and security boundaries. No user database has been migrated, and no live deployment or live data testing has been performed.
 
 ## Next implementation sequence
 
-1. Import reviewed Nigeria state/LGA reference data and expose verified jurisdiction selectors.
-2. Build public directory search and filtering by agency, state, LGA, command, and officer name.
-3. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
-4. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
+1. Build public directory search and filtering by agency, state, LGA, command, and officer name.
+2. Continue citizen protection and secure complaint management, including the unidentified-officer report path.
+3. Add MFA, account recovery, distributed rate limiting, and independent security review before live use.
+
+## Nigeria jurisdiction reference data
+
+The state/FCT and LGA reference hierarchy is seeded by migration `0003_nigeria_jurisdictions.sql`. The import contains 37 state/FCT rows and 774 LGA rows; all state-level LGA counts were cross-checked against INEC's published State Offices & RECs directory. See [the data provenance and validation note](docs/nigeria-jurisdiction-data.md).
 
 ## Architecture
 
