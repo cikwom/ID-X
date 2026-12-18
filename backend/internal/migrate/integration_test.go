@@ -255,6 +255,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	// Complaint intake is fail-closed unless explicitly enabled with an encryption key.
 	testEncryptionKey := []byte("01234567890123456789012345678901")
 	complaintAPI := httpapi.NewWithComplaintSettings(db, nil, testEncryptionKey, true)
+	newJSONRequest := func(method, path string, body []byte) *http.Request {
+		request := httptest.NewRequest(method, path, bytes.NewReader(body))
+		request.Header.Set("Content-Type", "application/json")
+		return request
+	}
 	anonymousReport := map[string]any{
 		"reporter_mode": "anonymous",
 		"agency_id": testAgencyID,
@@ -274,7 +279,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	anonymousResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(anonymousResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(anonymousBody)))
+	complaintAPI.ServeHTTP(anonymousResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", anonymousBody))
 	if anonymousResponse.Code != http.StatusCreated {
 		t.Fatalf("anonymous complaint submission returned %d: %s", anonymousResponse.Code, anonymousResponse.Body.String())
 	}
@@ -310,8 +315,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("anonymous report must not create reporter contact data; got %d rows", anonymousContactCount)
 	}
 
+	statusLookupBody, _ := json.Marshal(map[string]string{"case_reference": anonymousResult.CaseReference})
 	statusResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(statusResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/"+anonymousResult.CaseReference+"/status", nil))
+	complaintAPI.ServeHTTP(statusResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", statusLookupBody))
 	if statusResponse.Code != http.StatusOK {
 		t.Fatalf("public case status returned %d: %s", statusResponse.Code, statusResponse.Body.String())
 	}
@@ -350,7 +356,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatal(err)
 	}
 	confidentialResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(confidentialResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(confidentialBody)))
+	complaintAPI.ServeHTTP(confidentialResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", confidentialBody))
 	if confidentialResponse.Code != http.StatusCreated {
 		t.Fatalf("confidential complaint submission returned %d: %s", confidentialResponse.Code, confidentialResponse.Body.String())
 	}
@@ -413,7 +419,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	invalidBody, _ := json.Marshal(invalidAnonymous)
 	invalidResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(invalidResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(invalidBody)))
+	complaintAPI.ServeHTTP(invalidResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", invalidBody))
 	if invalidResponse.Code != http.StatusBadRequest {
 		t.Fatalf("anonymous submission with contact data should return 400, got %d", invalidResponse.Code)
 	}
@@ -425,20 +431,21 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	missingBody, _ := json.Marshal(missingContact)
 	missingResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(missingResponse, httptest.NewRequest(http.MethodPost, "/api/v1/complaints", bytes.NewReader(missingBody)))
+	complaintAPI.ServeHTTP(missingResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints", missingBody))
 	if missingResponse.Code != http.StatusBadRequest {
 		t.Fatalf("confidential submission without contact should return 400, got %d", missingResponse.Code)
 	}
 
 	disabledComplaintAPI := httpapi.New(db, nil)
 	disabledResponse := httptest.NewRecorder()
-	disabledComplaintAPI.ServeHTTP(disabledResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/"+anonymousResult.CaseReference+"/status", nil))
+	disabledComplaintAPI.ServeHTTP(disabledResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", statusLookupBody))
 	if disabledResponse.Code != http.StatusServiceUnavailable {
 		t.Fatalf("complaint endpoints should be disabled by default, got %d", disabledResponse.Code)
 	}
 
+	unknownCaseBody, _ := json.Marshal(map[string]string{"case_reference": "IDX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"})
 	unknownCaseResponse := httptest.NewRecorder()
-	complaintAPI.ServeHTTP(unknownCaseResponse, httptest.NewRequest(http.MethodGet, "/api/v1/complaints/IDX-AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA/status", nil))
+	complaintAPI.ServeHTTP(unknownCaseResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", unknownCaseBody))
 	if unknownCaseResponse.Code != http.StatusNotFound {
 		t.Fatalf("unknown case reference should return 404, got %d", unknownCaseResponse.Code)
 	}
