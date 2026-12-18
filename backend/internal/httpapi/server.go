@@ -22,6 +22,8 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
 	mux.HandleFunc("GET /api/v1/agencies", s.listAgencies)
+	mux.HandleFunc("GET /api/v1/jurisdictions/states", s.listStates)
+	mux.HandleFunc("GET /api/v1/jurisdictions/states/{stateID}/lgas", s.listStateLGAs)
 	mux.HandleFunc("GET /api/v1/agencies/{agencyID}/commands", s.listCommands)
 	mux.HandleFunc("GET /api/v1/officers", s.listOfficers)
 	return securityHeaders(mux)
@@ -46,6 +48,98 @@ func (s *Server) ready(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "ready"})
+}
+
+
+type jurisdictionResponse struct {
+	ID   string `json:"id"`
+	Code string `json:"code"`
+	Name string `json:"name"`
+}
+
+func (s *Server) listStates(w http.ResponseWriter, r *http.Request) {
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT j.id::text, j.code, j.name
+		FROM jurisdictions j
+		JOIN directory_sources src ON src.id = j.source_id AND src.review_status = 'approved'
+		WHERE j.jurisdiction_type = 'state'
+		  AND j.country_code = 'NG'
+		  AND j.verification_status = 'verified'
+		ORDER BY j.name
+	`)
+	if err != nil {
+		s.logger.Error("jurisdiction state query failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]jurisdictionResponse, 0, 37)
+	for rows.Next() {
+		var item jurisdictionResponse
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name); err != nil {
+			s.logger.Error("jurisdiction state scan failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("jurisdiction state rows failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items})
+}
+
+func (s *Server) listStateLGAs(w http.ResponseWriter, r *http.Request) {
+	stateID := strings.TrimSpace(r.PathValue("stateID"))
+	if stateID == "" {
+		writeError(w, http.StatusBadRequest, "invalid_state_id")
+		return
+	}
+
+	rows, err := s.db.QueryContext(r.Context(), `
+		SELECT lga.id::text, lga.code, lga.name
+		FROM jurisdictions AS state
+		JOIN directory_sources AS state_source
+		  ON state_source.id = state.source_id AND state_source.review_status = 'approved'
+		JOIN jurisdictions AS lga
+		  ON lga.parent_id = state.id
+		 AND lga.jurisdiction_type = 'lga'
+		 AND lga.country_code = 'NG'
+		 AND lga.verification_status = 'verified'
+		JOIN directory_sources AS lga_source
+		  ON lga_source.id = lga.source_id AND lga_source.review_status = 'approved'
+		WHERE state.id::text = $1
+		  AND state.jurisdiction_type = 'state'
+		  AND state.country_code = 'NG'
+		  AND state.verification_status = 'verified'
+		ORDER BY lga.name
+	`, stateID)
+	if err != nil {
+		s.logger.Error("jurisdiction LGA query failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+		return
+	}
+	defer rows.Close()
+
+	items := make([]jurisdictionResponse, 0)
+	for rows.Next() {
+		var item jurisdictionResponse
+		if err := rows.Scan(&item.ID, &item.Code, &item.Name); err != nil {
+			s.logger.Error("jurisdiction LGA scan failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+			return
+		}
+		items = append(items, item)
+	}
+	if err := rows.Err(); err != nil {
+		s.logger.Error("jurisdiction LGA rows failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "jurisdictions_unavailable")
+		return
+	}
+	writeJSON(w, http.StatusOK, map[string]any{"data": items})
 }
 
 type agencyResponse struct {
