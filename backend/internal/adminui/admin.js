@@ -295,7 +295,8 @@ async function loadComplaintDetail(id) {
       ["Service number", data.service_number],
       ["Officer description", data.officer_description],
       ["Unit / vehicle details", data.unit_vehicle_details],
-      ["Witness details (consented)", data.witness_details]
+      ["Witness details (consented)", data.witness_details],
+      ["Witness consent confirmation recorded", data.witness_consent_confirmed ? "Yes" : "No"]
     ];
     const list = document.createElement("dl");
     list.className = "complaint-fields";
