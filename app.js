@@ -93,6 +93,7 @@ function friendlyRequestError(error, context) {
   }
   if (code === "invalid_agency") return "That agency is not currently verified and published. Choose Other / not listed or Not sure.";
   if (code === "invalid_jurisdiction") return "The selected state or LGA could not be verified. Clear the location selection or try again.";
+  if (code === "directory_validation_unavailable") return "Verified agency or location records are temporarily unavailable. Your report was not accepted; please try again later.";
   if (code === "invalid_complaint" || code === "invalid_request") return "Please check the information and required fields, then try again.";
   if (code === "case_not_found" || code === "invalid_case_reference") return "No case matched that reference. Check the reference and try again.";
   if (error instanceof TypeError || code === "Failed to fetch") {
