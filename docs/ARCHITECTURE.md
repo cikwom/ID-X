@@ -30,7 +30,7 @@ The intended system is divided into the following logical areas:
 | --- | --- |
 | Go HTTP API | Implemented for health, public directory reads, and administrator workflows. |
 | PostgreSQL migrations | Implemented with numbered SQL migrations, checksums, transaction handling, and advisory locking. |
-| Public directory | Read-only API endpoints exist; public search experience and reviewed Nigeria state/LGA reference import remain incomplete. |
+| Public directory | Read-only API endpoints exist; public search experience remains incomplete; verified state/FCT and LGA reference data is imported. |
 | Administrator workspace | Served at `/admin`; login, role-aware queues, submission forms, review, and separate publication controls are implemented. |
 | Complaint intake and case tracking | Not implemented in the backend. The current browser reporting prototype does not transmit or save reports. |
 | Evidence upload/storage | Not implemented. Selecting a file in the prototype does not upload it. |
@@ -67,6 +67,7 @@ The directory data model is designed around:
 
 Public read endpoints currently include:
 
+- `GET /api/v1/jurisdictions/states` and `GET /api/v1/jurisdictions/states/{stateID}/lgas`
 - `GET /api/v1/agencies`
 - `GET /api/v1/agencies/{agencyID}/commands`
 - `GET /api/v1/officers?agency_id={uuid}&jurisdiction_id={uuid}&q={name}`
@@ -144,7 +145,7 @@ Integration tests use a disposable PostgreSQL database. Never point migration te
 
 The directory's trust model is **source → submission → independent review → explicit publication**. Verification and publication are separate decisions. Parent eligibility is checked again by the API/database when publishing dependent records.
 
-The reviewed Nigeria state/LGA reference dataset has not yet been imported. Until then, jurisdiction selectors and jurisdiction-linked directory workflows remain incomplete.
+The reviewed Nigeria state/LGA reference hierarchy is imported by migration `0003_nigeria_jurisdictions.sql`: 37 state/FCT rows and 774 LGA rows. Per-state LGA counts were cross-checked against INEC's published State Offices & RECs directory. The public selector endpoints return only verified jurisdictions backed by approved sources. Data attribution, licensing, and validation details are in `docs/nigeria-jurisdiction-data.md`.
 
 ## 6. Security architecture
 
