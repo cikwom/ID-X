@@ -137,7 +137,7 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 
 	var hint, status, reporterMode, locationType, officerIDStatus string
 	var agencyID, agencyName, jurisdictionID, jurisdictionName sql.NullString
-	var agencyUnknown bool
+	var agencyUnknown, witnessConsentConfirmed bool
 	var keyVersion int16
 	var agencyLabelCipher, landmarkCipher, locationDetailsCipher, officerNameCipher, serviceNumberCipher []byte
 	var officerDescriptionCipher, unitVehicleCipher, witnessDetailsCipher, narrativeCipher []byte
@@ -151,7 +151,7 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		       c.location_type, c.landmark_ciphertext, c.location_details_ciphertext, c.encounter_date, c.approximate_time,
 		       c.officer_identification_status, c.officer_name_ciphertext,
 		       c.service_number_ciphertext, c.officer_description_ciphertext,
-		       c.unit_vehicle_details_ciphertext, c.witness_details_ciphertext, c.narrative_ciphertext,
+		       c.unit_vehicle_details_ciphertext, c.witness_details_ciphertext, c.witness_consent_confirmed, c.narrative_ciphertext,
 		       c.encryption_key_version, c.created_at, c.updated_at
 		FROM complaints c
 		LEFT JOIN agencies a ON a.id = c.agency_id
@@ -161,7 +161,7 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		&agencyLabelCipher, &jurisdictionID, &jurisdictionName, &locationType, &landmarkCipher,
 		&locationDetailsCipher, &encounterDate, &approximateTime, &officerIDStatus, &officerNameCipher,
 		&serviceNumberCipher, &officerDescriptionCipher, &unitVehicleCipher, &witnessDetailsCipher,
-		&narrativeCipher, &keyVersion, &createdAt, &updatedAt)
+		&witnessConsentConfirmed, &narrativeCipher, &keyVersion, &createdAt, &updatedAt)
 	if err == sql.ErrNoRows {
 		writeError(w, http.StatusNotFound, "complaint_not_found")
 		return
@@ -265,7 +265,7 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		"encounter_date": encounterDateValue, "approximate_time": approximateTimeValue,
 		"officer_identification_status": officerIDStatus, "officer_name": officerName,
 		"service_number": serviceNumber, "officer_description": officerDescription,
-		"unit_vehicle_details": unitVehicle, "witness_details": witnessDetails, "narrative": narrative,
+		"unit_vehicle_details": unitVehicle, "witness_details": witnessDetails, "witness_consent_confirmed": witnessConsentConfirmed, "narrative": narrative,
 		"created_at": createdAt, "updated_at": updatedAt,
 	}
 	if err := recordComplaintAudit(r, tx, complaintID, user.ID, "case_viewed", "success", map[string]any{"view": "case_detail"}); err != nil {
