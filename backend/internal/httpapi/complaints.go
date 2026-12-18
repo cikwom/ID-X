@@ -34,6 +34,7 @@ type complaintSubmissionRequest struct {
 	JurisdictionID              string                   `json:"jurisdiction_id"`
 	LocationType                string                   `json:"location_type"`
 	Landmark                    string                   `json:"landmark"`
+	LocationDetails             string                   `json:"location_details"`
 	EncounterDate               string                   `json:"encounter_date"`
 	ApproximateTime             string                   `json:"approximate_time"`
 	OfficerIdentificationStatus string                   `json:"officer_identification_status"`
@@ -41,6 +42,8 @@ type complaintSubmissionRequest struct {
 	ServiceNumber               string                   `json:"service_number"`
 	OfficerDescription          string                   `json:"officer_description"`
 	UnitVehicleDetails          string                   `json:"unit_vehicle_details"`
+	WitnessDetails              string                   `json:"witness_details"`
+	WitnessConsent              bool                     `json:"witness_consent"`
 	Narrative                   string                   `json:"narrative"`
 	ReporterContact             complaintReporterContact `json:"reporter_contact"`
 }
@@ -140,6 +143,12 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
 		return
 	}
+	locationDetailsCiphertext, err := encryptOptional("location_details", input.LocationDetails)
+	if err != nil {
+		s.logger.Error("complaint field encryption failed", "field", "location_details", "error", err)
+		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
+		return
+	}
 	officerNameCiphertext, err := encryptOptional("officer_name", input.OfficerName)
 	if err != nil {
 		s.logger.Error("complaint field encryption failed", "field", "officer_name", "error", err)
@@ -161,6 +170,12 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 	unitVehicleCiphertext, err := encryptOptional("unit_vehicle_details", input.UnitVehicleDetails)
 	if err != nil {
 		s.logger.Error("complaint field encryption failed", "field", "unit_vehicle_details", "error", err)
+		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
+		return
+	}
+	witnessDetailsCiphertext, err := encryptOptional("witness_details", input.WitnessDetails)
+	if err != nil {
+		s.logger.Error("complaint field encryption failed", "field", "witness_details", "error", err)
 		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
 		return
 	}
@@ -192,20 +207,20 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO complaints (
 			id, case_reference_hash, case_reference_hint, reporter_mode,
 			agency_id, agency_unknown, agency_label_ciphertext, jurisdiction_id,
-			location_type, landmark_ciphertext, encounter_date, approximate_time,
+			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,
 			officer_identification_status, officer_name_ciphertext,
 			service_number_ciphertext, officer_description_ciphertext,
-			unit_vehicle_details_ciphertext, narrative_ciphertext, encryption_key_version
+			unit_vehicle_details_ciphertext, witness_details_ciphertext, narrative_ciphertext, encryption_key_version
 		) VALUES (
-			$1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::uuid, $9, $10,
-			$11, $12, $13, $14, $15, $16, $17, $18, $19
+			$1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::uuid, $9, $10, $11,
+			$12, $13, $14, $15, $16, $17, $18, $19, $20, $21
 		)
 	`, complaintID, referenceHash[:], referenceHint, input.ReporterMode,
 		agencyID, input.AgencyUnknown, agencyLabelCiphertext, jurisdictionID,
-		input.LocationType, landmarkCiphertext, encounterDate, approximateTime,
+		input.LocationType, landmarkCiphertext, locationDetailsCiphertext, encounterDate, approximateTime,
 		input.OfficerIdentificationStatus, officerNameCiphertext,
 		serviceNumberCiphertext, officerDescriptionCiphertext,
-		unitVehicleCiphertext, narrativeCiphertext, 1)
+		unitVehicleCiphertext, witnessDetailsCiphertext, narrativeCiphertext, 1)
 	if err != nil {
 		s.logger.Error("complaint record insert failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
@@ -355,6 +370,7 @@ func (input *complaintSubmissionRequest) normalise() {
 	input.JurisdictionID = strings.TrimSpace(input.JurisdictionID)
 	input.LocationType = strings.TrimSpace(strings.ToLower(input.LocationType))
 	input.Landmark = strings.TrimSpace(input.Landmark)
+	input.LocationDetails = strings.TrimSpace(input.LocationDetails)
 	input.EncounterDate = strings.TrimSpace(input.EncounterDate)
 	input.ApproximateTime = strings.TrimSpace(input.ApproximateTime)
 	input.OfficerIdentificationStatus = strings.TrimSpace(strings.ToLower(input.OfficerIdentificationStatus))
@@ -362,6 +378,7 @@ func (input *complaintSubmissionRequest) normalise() {
 	input.ServiceNumber = strings.TrimSpace(input.ServiceNumber)
 	input.OfficerDescription = strings.TrimSpace(input.OfficerDescription)
 	input.UnitVehicleDetails = strings.TrimSpace(input.UnitVehicleDetails)
+	input.WitnessDetails = strings.TrimSpace(input.WitnessDetails)
 	input.Narrative = strings.TrimSpace(input.Narrative)
 	input.ReporterContact.Email = strings.TrimSpace(input.ReporterContact.Email)
 	input.ReporterContact.Phone = strings.TrimSpace(input.ReporterContact.Phone)
@@ -382,6 +399,8 @@ func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool
 		return nil, nil, false
 	}
 	if runeLength(input.AgencyOther) > 120 || runeLength(input.Landmark) > 160 ||
+		runeLength(input.LocationDetails) > 240 || runeLength(input.WitnessDetails) > 500 ||
+		(input.WitnessDetails != "" && !input.WitnessConsent) ||
 		runeLength(input.OfficerName) > 120 || runeLength(input.ServiceNumber) > 80 ||
 		runeLength(input.OfficerDescription) > 1000 || runeLength(input.UnitVehicleDetails) > 500 ||
 		runeLength(input.Narrative) < 20 || runeLength(input.Narrative) > 5000 {
