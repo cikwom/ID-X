@@ -253,9 +253,10 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	checkOfficerSearch("command_id=" + testCommandID)
 	checkOfficerSearch("q=Amina%20Test%20Officer")
 
-	// Complaint intake is fail-closed unless explicitly enabled with an encryption key.
+	// Complaint intake is fail-closed unless explicitly enabled with encryption and rate-limit keys.
 	testEncryptionKey := []byte("01234567890123456789012345678901")
-	complaintAPI := httpapi.NewWithComplaintSettings(db, nil, testEncryptionKey, true)
+	testRateLimitKey := []byte("abcdefghijklmnopqrstuvwxyz123456")
+	complaintAPI := httpapi.NewWithSecuritySettings(db, nil, testEncryptionKey, testRateLimitKey, true)
 	newJSONRequest := func(method, path string, body []byte) *http.Request {
 		request := httptest.NewRequest(method, path, bytes.NewReader(body))
 		request.Header.Set("Content-Type", "application/json")
