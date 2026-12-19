@@ -90,8 +90,8 @@ func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowS
 	var count int
 	if _, err := s.db.ExecContext(ctx, `
 		DELETE FROM complaint_rate_limit_buckets
-		WHERE expires_at <= $4 AND bucket_hash <> $1
-	`, bucketHash, windowStart, expiresAt, now); err != nil {
+		WHERE expires_at <= $2 AND bucket_hash <> $1
+	`, bucketHash, now); err != nil {
 		return 0, err
 	}
 	err := s.db.QueryRowContext(ctx, `
