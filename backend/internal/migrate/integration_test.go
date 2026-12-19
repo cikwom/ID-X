@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -51,8 +52,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 6 {
-		t.Fatalf("expected six applied migrations, got %d", migrationCount)
+	if migrationCount != 7 {
+		t.Fatalf("expected seven applied migrations, got %d", migrationCount)
 	}
 
 	var agencyCount, enabledCount int
@@ -253,11 +254,15 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	checkOfficerSearch("command_id=" + testCommandID)
 	checkOfficerSearch("q=Amina%20Test%20Officer")
 
-	// Complaint intake is fail-closed unless explicitly enabled with an encryption key.
+	// Complaint intake is fail-closed unless explicitly enabled with encryption and rate-limit keys.
 	testEncryptionKey := []byte("01234567890123456789012345678901")
-	complaintAPI := httpapi.NewWithComplaintSettings(db, nil, testEncryptionKey, true)
+	testRateLimitKey := []byte("abcdefghijklmnopqrstuvwxyz123456")
+	complaintAPI := httpapi.NewWithSecuritySettings(db, nil, testEncryptionKey, testRateLimitKey, true)
+	requestCounter := 0
 	newJSONRequest := func(method, path string, body []byte) *http.Request {
+		requestCounter++
 		request := httptest.NewRequest(method, path, bytes.NewReader(body))
+		request.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", requestCounter)
 		request.Header.Set("Content-Type", "application/json")
 		return request
 	}

@@ -1,6 +1,7 @@
 package config
 
 import (
+	"bytes"
 	"encoding/base64"
 	"fmt"
 	"os"
@@ -12,6 +13,7 @@ type Config struct {
 	Port                    string
 	ComplaintEncryptionKey []byte
 	ComplaintIntakeEnabled bool
+	RateLimitHMACKey       []byte
 }
 
 func Load() (Config, error) {
@@ -44,10 +46,27 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("complaint intake requires ID_X_COMPLAINT_ENCRYPTION_KEY")
 	}
 
+	rateLimitKeyValue := strings.TrimSpace(os.Getenv("ID_X_RATE_LIMIT_HMAC_KEY"))
+	var rateLimitHMACKey []byte
+	if rateLimitKeyValue != "" {
+		decoded, err := base64.StdEncoding.DecodeString(rateLimitKeyValue)
+		if err != nil || len(decoded) != 32 {
+			return Config{}, fmt.Errorf("ID_X_RATE_LIMIT_HMAC_KEY must be base64-encoded 32-byte key material")
+		}
+		rateLimitHMACKey = decoded
+	}
+	if complaintIntakeEnabled && len(rateLimitHMACKey) != 32 {
+		return Config{}, fmt.Errorf("complaint intake requires ID_X_RATE_LIMIT_HMAC_KEY")
+	}
+	if len(complaintEncryptionKey) == 32 && len(rateLimitHMACKey) == 32 && bytes.Equal(complaintEncryptionKey, rateLimitHMACKey) {
+		return Config{}, fmt.Errorf("ID_X_RATE_LIMIT_HMAC_KEY must be different from the complaint encryption key")
+	}
+
 	return Config{
 		DatabaseURL:            databaseURL,
 		Port:                   port,
 		ComplaintEncryptionKey: complaintEncryptionKey,
 		ComplaintIntakeEnabled: complaintIntakeEnabled,
+		RateLimitHMACKey:       rateLimitHMACKey,
 	}, nil
 }

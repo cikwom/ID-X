@@ -191,13 +191,19 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Encrypt road/checkpoint/station details and consented witness information; persist the witness-consent confirmation.
 - [x] Add role-restricted case review, separately audited confidential-contact access, and append-only case access history.
 - [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
-- [ ] Add distributed rate limiting, abuse controls, privacy/retention review, private evidence storage, and verified agency referral before live use.
+- [x] Add PostgreSQL-backed distributed rate limits for complaint submissions and case-status lookups, using short-lived HMAC fingerprints rather than raw IP addresses.
+- [ ] Complete abuse/idempotency controls, privacy and retention review, private evidence storage, and verified agency referral before live use.
 
-The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup; any future abuse fingerprinting must be disclosed and have an approved retention/access policy. See [the complaint intake design](docs/complaint-intake-design.md).
+The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup. Complaint endpoint abuse protection now uses a dedicated 32-byte HMAC key and PostgreSQL-shared counters; only HMAC fingerprints are stored, with a 30-minute expiry, and direct peer addresses are used (forwarded headers are ignored). Submission is limited to 5 requests per 15-minute window and status lookup to 30 per 15-minute window per pseudonymous network fingerprint. Behind a reverse proxy, clients may share the proxy's limit until trusted-proxy handling is separately designed and configured. See [the complaint intake design](docs/complaint-intake-design.md).
 
 ## Next implementation sequence
 
-1. Add MFA, account recovery, distributed rate limiting, private evidence storage, verified agency referral, and independent security review before live use.
+1. Define and implement the privacy notice, lawful basis, metadata access, retention/deletion, and disclosure workflow with qualified Nigerian privacy/legal review.
+2. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
+3. Implement private evidence storage, file validation, malware scanning, access auditing, and retention/deletion.
+4. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
+5. Add administrator MFA, account recovery, and session revocation/management.
+6. Complete independent security review, backup/restore drills, and incident-response readiness before any live use.
 
 ## Nigeria jurisdiction reference data
 

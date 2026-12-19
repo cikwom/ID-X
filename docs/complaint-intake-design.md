@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, and public report/status screens are implemented. Evidence storage and agency referral are not implemented.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, public report/status screens, and PostgreSQL-backed distributed rate limiting are implemented. Evidence storage and agency referral are not implemented.
 
 ## 1. Product and trust boundaries
 
@@ -109,7 +109,11 @@ Additional scoped administrator accounts are provisioned through the operator-on
 
 The platform must not claim that anonymous reports are impossible to trace. It must also not create a secret identity backdoor. False-report handling should use human review, documented reasons, rate/duplicate signals, and a fair correction process. A report must not be rejected or publicly labelled false solely because an officer disputes it.
 
-Before live use, the platform needs rate limiting that works across instances, abuse monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
+Complaint submission and case-status lookup now use PostgreSQL-backed atomic fixed-window counters shared across API instances. Submission is limited to 5 requests per 15 minutes; status lookup is limited to 30 requests per 15 minutes. The client key is an HMAC-SHA-256 fingerprint of the endpoint scope and direct peer network address, using a dedicated 32-byte secret held outside the database. IPv4 addresses are grouped individually; IPv6 addresses are grouped by /64. Only the 32-byte HMAC fingerprint, window start, capped request count, and expiry are stored. Rows expire after 30 minutes and expired rows are pruned during subsequent counter updates. Raw IP addresses are not stored by this limiter.
+
+The limiter deliberately ignores `Forwarded` and `X-Forwarded-For` headers because arbitrary clients can spoof them. When the API is behind a reverse proxy, the direct peer may be the proxy, causing clients to share a bucket. Trusted-proxy support must be explicitly configured and reviewed before deployment behind a proxy; do not work around this by trusting arbitrary forwarded headers. If the limiter cannot reach PostgreSQL or cannot parse the direct peer address, the complaint endpoint fails closed with a service-unavailable response. A rate-limit response returns HTTP 429 with `Retry-After`.
+
+Before live use, the platform still needs remaining abuse controls, idempotency, monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
 ## 8. Evidence and referrals are intentionally deferred
 
@@ -122,9 +126,10 @@ This migration does not notify or refer cases to agencies. Referral requires ver
 - [x] Implement application encryption and fail-closed key configuration.
 - [x] Implement strict request validation and a feature-gated public intake endpoint.
 - [x] Implement random case references and a minimal public status lookup using a POST body so the bearer reference is not placed in the URL.
-- [ ] Add rate limiting, abuse controls, idempotency, and safe error handling.
+- [x] Add PostgreSQL-backed distributed rate limiting for complaint submissions and case-status lookups, with HMAC-only pseudonymous network fingerprints and fail-closed database errors.
+- [ ] Add remaining abuse controls, idempotency, monitoring, and reviewed privacy/retention rules.
 - [x] Create role-restricted case review and separately authorised contact access APIs.
-- [ ] Connect the case review APIs to the `/admin` browser dashboard.
+- [x] Connect the case review APIs to the `/admin` browser dashboard.
 - [ ] Audit every view, decrypt, export, status change, and referral.
 - [ ] Define privacy notice, lawful basis, data-subject rights, retention, deletion, and legally authorised disclosure with qualified Nigerian counsel.
 - [ ] Complete an independent security review, backup/restore drill, and incident-response plan.
