@@ -47,7 +47,11 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 		key[i] = byte(i)
 	}
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
-	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", base64.StdEncoding.EncodeToString(key))
+	rateLimitKey := make([]byte, 32)
+	for i := range rateLimitKey {
+		rateLimitKey[i] = byte(255 - i)
+	}
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", base64.StdEncoding.EncodeToString(rateLimitKey))
 	cfg, err = Load()
 	if err != nil {
 		t.Fatal(err)
@@ -63,7 +67,7 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 	if !cfg.ComplaintIntakeEnabled {
 		t.Fatal("complaint intake should be enabled only when explicitly configured")
 	}
-	if string(cfg.RateLimitHMACKey) != string(key) {
+	if string(cfg.RateLimitHMACKey) != string(rateLimitKey) {
 		t.Fatal("decoded rate-limit HMAC key does not match")
 	}
 }
@@ -104,5 +108,20 @@ func TestLoadRejectsInvalidRateLimitKey(t *testing.T) {
 	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", "not-base64!")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected invalid rate-limit HMAC key to be rejected")
+	}
+}
+
+func TestLoadRejectsReusedComplaintEncryptionKey(t *testing.T) {
+	key := make([]byte, 32)
+	for i := range key {
+		key[i] = byte(i + 1)
+	}
+	encoded := base64.StdEncoding.EncodeToString(key)
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", encoded)
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", encoded)
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "true")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected encryption and rate-limit keys to be independent")
 	}
 }
