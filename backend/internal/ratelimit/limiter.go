@@ -101,12 +101,12 @@ func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowS
 		ON CONFLICT (bucket_hash) DO UPDATE
 		SET request_count = CASE
 		        WHEN complaint_rate_limit_buckets.window_started_at = EXCLUDED.window_started_at
-		            THEN LEAST(complaint_rate_limit_buckets.request_count + 1, $5)
+		            THEN LEAST(complaint_rate_limit_buckets.request_count + 1, $4)
 		        ELSE 1
 		    END,
 		    window_started_at = EXCLUDED.window_started_at,
 		    expires_at = EXCLUDED.expires_at
 		RETURNING request_count
-	`, bucketHash, windowStart, expiresAt, now, capCount).Scan(&count)
+	`, bucketHash, windowStart, expiresAt, capCount).Scan(&count)
 	return count, err
 }
