@@ -18,6 +18,7 @@ func TestLoadUsesDefaultPort(t *testing.T) {
 	t.Setenv("PORT", "")
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
 	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "")
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", "")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
@@ -46,6 +47,7 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 		key[i] = byte(i)
 	}
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", base64.StdEncoding.EncodeToString(key))
 	cfg, err = Load()
 	if err != nil {
 		t.Fatal(err)
@@ -60,6 +62,9 @@ func TestLoadComplaintEncryptionKey(t *testing.T) {
 	}
 	if !cfg.ComplaintIntakeEnabled {
 		t.Fatal("complaint intake should be enabled only when explicitly configured")
+	}
+	if string(cfg.RateLimitHMACKey) != string(key) {
+		t.Fatal("decoded rate-limit HMAC key does not match")
 	}
 }
 
@@ -78,5 +83,26 @@ func TestLoadRejectsEnabledComplaintIntakeWithoutKey(t *testing.T) {
 	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "true")
 	if _, err := Load(); err == nil {
 		t.Fatal("expected enabled complaint intake without an encryption key to be rejected")
+	}
+}
+
+
+func TestLoadRejectsEnabledComplaintIntakeWithoutRateLimitKey(t *testing.T) {
+	key := make([]byte, 32)
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "true")
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected enabled complaint intake without a rate-limit HMAC key to be rejected")
+	}
+}
+
+func TestLoadRejectsInvalidRateLimitKey(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "false")
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", "not-base64!")
+	if _, err := Load(); err == nil {
+		t.Fatal("expected invalid rate-limit HMAC key to be rejected")
 	}
 }
