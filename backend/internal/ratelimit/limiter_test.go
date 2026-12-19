@@ -21,7 +21,7 @@ type memoryStore struct {
 	entries map[string]memoryEntry
 }
 
-func (s *memoryStore) Increment(_ context.Context, hash []byte, window, _ time.Time, capCount int) (int, error) {
+func (s *memoryStore) Increment(_ context.Context, hash []byte, window, _, _ time.Time, capCount int) (int, error) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	if s.entries == nil {
@@ -38,7 +38,6 @@ func (s *memoryStore) Increment(_ context.Context, hash []byte, window, _ time.T
 	return entry.count, nil
 }
 
-func (s *memoryStore) Prune(context.Context, time.Time) error { return nil }
 
 func TestInstancesShareCountersAndScopesAreSeparated(t *testing.T) {
 	store := &memoryStore{}
@@ -75,12 +74,9 @@ func TestIPv6AddressesAreGroupedByNetworkPrefix(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, remote := range []string{"2001:db8:abcd:12::1:443", "[2001:db8:abcd:12::2]:8443"} {
-		allowed, _, err := limiter.Allow(context.Background(), "status", remote, 1, time.Minute)
-		if err != nil || !allowed {
-			t.Fatalf("first IPv6 network request should pass: allowed=%t err=%v", allowed, err)
-		}
-		break
+	allowed, _, err := limiter.Allow(context.Background(), "status", "[2001:db8:abcd:12::1]:443", 1, time.Minute)
+	if err != nil || !allowed {
+		t.Fatalf("first IPv6 network request should pass: allowed=%t err=%v", allowed, err)
 	}
 	allowed, _, err := limiter.Allow(context.Background(), "status", "[2001:db8:abcd:12::2]:8443", 1, time.Minute)
 	if err != nil || allowed {
