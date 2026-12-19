@@ -6,6 +6,7 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -257,8 +258,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	testEncryptionKey := []byte("01234567890123456789012345678901")
 	testRateLimitKey := []byte("abcdefghijklmnopqrstuvwxyz123456")
 	complaintAPI := httpapi.NewWithSecuritySettings(db, nil, testEncryptionKey, testRateLimitKey, true)
+	requestCounter := 0
 	newJSONRequest := func(method, path string, body []byte) *http.Request {
+		requestCounter++
 		request := httptest.NewRequest(method, path, bytes.NewReader(body))
+		request.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", requestCounter)
 		request.Header.Set("Content-Type", "application/json")
 		return request
 	}
