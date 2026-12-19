@@ -10,21 +10,18 @@ import (
 	"net"
 	"net/netip"
 	"strings"
-	"sync/atomic"
-	"time"
+		"time"
 )
 
 var ErrInvalidConfiguration = errors.New("rate limiter requires a 32-byte HMAC key and positive policy")
 
 type Store interface {
-	Increment(context.Context, []byte, time.Time, time.Time, int) (int, error)
-	Prune(context.Context, time.Time) error
+	Increment(context.Context, []byte, time.Time, time.Time, time.Time, int) (int, error)
 }
 
 type Limiter struct {
 	store Store
 	key   []byte
-	calls atomic.Uint64
 }
 
 type PostgresStore struct {
@@ -65,16 +62,9 @@ func (l *Limiter) Allow(ctx context.Context, scope, remoteAddr string, limit int
 	_, _ = mac.Write([]byte(address))
 	bucketHash := mac.Sum(nil)
 
-	count, err := l.store.Increment(ctx, bucketHash, windowStart, windowStart.Add(2*window), limit+1)
+	count, err := l.store.Increment(ctx, bucketHash, windowStart, windowStart.Add(2*window), now, limit+1)
 	if err != nil {
 		return false, 0, err
-	}
-	// Opportunistic cleanup keeps abandoned fingerprints short-lived without
-	// adding a cleanup query to every request.
-	if l.calls.Add(1)%100 == 0 {
-		if err := l.store.Prune(ctx, now); err != nil {
-			return false, 0, err
-		}
 	}
 	return count <= limit, retryAfter, nil
 }
@@ -96,9 +86,12 @@ func normaliseRemoteAddress(remoteAddr string) (string, error) {
 	return address.String(), nil
 }
 
-func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowStart, expiresAt time.Time, capCount int) (int, error) {
+func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowStart, expiresAt, now time.Time, capCount int) (int, error) {
 	var count int
 	err := s.db.QueryRowContext(ctx, `
+		WITH expired AS (
+			DELETE FROM complaint_rate_limit_buckets WHERE expires_at <= $4
+		)
 		INSERT INTO complaint_rate_limit_buckets
 			(bucket_hash, window_started_at, request_count, expires_at)
 		VALUES ($1, $2, 1, $3)
@@ -111,14 +104,6 @@ func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowS
 		    window_started_at = EXCLUDED.window_started_at,
 		    expires_at = EXCLUDED.expires_at
 		RETURNING request_count
-	`, bucketHash, windowStart, expiresAt, capCount).Scan(&count)
+	`, bucketHash, windowStart, expiresAt, now, capCount).Scan(&count)
 	return count, err
-}
-
-func (s PostgresStore) Prune(ctx context.Context, now time.Time) error {
-	_, err := s.db.ExecContext(ctx, `
-		DELETE FROM complaint_rate_limit_buckets
-		WHERE expires_at <= $1
-	`, now)
-	return err
 }
