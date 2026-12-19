@@ -38,7 +38,7 @@ func main() {
 	root.Handle("/admin", adminUI)
 	root.Handle("/admin.css", adminUI)
 	root.Handle("/admin.js", adminUI)
-	root.Handle("/", httpapi.NewWithComplaintSettings(db, logger, cfg.ComplaintEncryptionKey, cfg.ComplaintIntakeEnabled))
+	root.Handle("/", httpapi.NewWithSecuritySettings(db, logger, cfg.ComplaintEncryptionKey, cfg.RateLimitHMACKey, cfg.ComplaintIntakeEnabled))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
