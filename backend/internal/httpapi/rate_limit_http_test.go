@@ -12,13 +12,12 @@ import (
 
 type httpRateLimitStore struct{ count int }
 
-func (s *httpRateLimitStore) Increment(_ context.Context, _ []byte, _ time.Time, _ time.Time, capCount int) (int, error) {
+func (s *httpRateLimitStore) Increment(_ context.Context, _ []byte, _ time.Time, _ time.Time, _ time.Time, capCount int) (int, error) {
 	if s.count < capCount {
 		s.count++
 	}
 	return s.count, nil
 }
-func (s *httpRateLimitStore) Prune(context.Context, time.Time) error { return nil }
 
 func TestComplaintRateLimitReturns429AndRetryAfter(t *testing.T) {
 	limiter, err := ratelimit.NewWithStore(&httpRateLimitStore{}, make([]byte, 32))
