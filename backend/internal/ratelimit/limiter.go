@@ -10,7 +10,7 @@ import (
 	"net"
 	"net/netip"
 	"strings"
-		"time"
+	"time"
 )
 
 var ErrInvalidConfiguration = errors.New("rate limiter requires a 32-byte HMAC key and positive policy")
@@ -98,7 +98,7 @@ func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowS
 		ON CONFLICT (bucket_hash) DO UPDATE
 		SET request_count = CASE
 		        WHEN complaint_rate_limit_buckets.window_started_at = EXCLUDED.window_started_at
-		            THEN LEAST(complaint_rate_limit_buckets.request_count + 1, $4)
+		            THEN LEAST(complaint_rate_limit_buckets.request_count + 1, $5)
 		        ELSE 1
 		    END,
 		    window_started_at = EXCLUDED.window_started_at,
