@@ -88,10 +88,13 @@ func normaliseRemoteAddress(remoteAddr string) (string, error) {
 
 func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowStart, expiresAt, now time.Time, capCount int) (int, error) {
 	var count int
+	if _, err := s.db.ExecContext(ctx, `
+		DELETE FROM complaint_rate_limit_buckets
+		WHERE expires_at <= $4 AND bucket_hash <> $1
+	`, bucketHash, windowStart, expiresAt, now); err != nil {
+		return 0, err
+	}
 	err := s.db.QueryRowContext(ctx, `
-		WITH expired AS (
-			DELETE FROM complaint_rate_limit_buckets WHERE expires_at <= $4 AND bucket_hash <> $1
-		)
 		INSERT INTO complaint_rate_limit_buckets
 			(bucket_hash, window_started_at, request_count, expires_at)
 		VALUES ($1, $2, 1, $3)
