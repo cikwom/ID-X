@@ -90,7 +90,7 @@ func (s PostgresStore) Increment(ctx context.Context, bucketHash []byte, windowS
 	var count int
 	err := s.db.QueryRowContext(ctx, `
 		WITH expired AS (
-			DELETE FROM complaint_rate_limit_buckets WHERE expires_at <= $4
+			DELETE FROM complaint_rate_limit_buckets WHERE expires_at <= $4 AND bucket_hash <> $1
 		)
 		INSERT INTO complaint_rate_limit_buckets
 			(bucket_hash, window_started_at, request_count, expires_at)
