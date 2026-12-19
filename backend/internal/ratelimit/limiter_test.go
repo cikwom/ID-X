@@ -78,7 +78,7 @@ func TestIPv6AddressesAreGroupedByNetworkPrefix(t *testing.T) {
 	if err != nil || !allowed {
 		t.Fatalf("first IPv6 network request should pass: allowed=%t err=%v", allowed, err)
 	}
-	allowed, _, err := limiter.Allow(context.Background(), "status", "[2001:db8:abcd:12::2]:8443", 1, time.Minute)
+	allowed, _, err = limiter.Allow(context.Background(), "status", "[2001:db8:abcd:12::2]:8443", 1, time.Minute)
 	if err != nil || allowed {
 		t.Fatalf("same IPv6 /64 should share a bucket: allowed=%t err=%v", allowed, err)
 	}
