@@ -111,7 +111,7 @@ See [the administrator access design](../docs/admin-access-design.md) for the pe
 
 ## Complaint intake foundation
 
-Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events. Migration `0006_complaint_location_witness_details.sql` adds encrypted road/checkpoint/station details, encrypted witness details, and a database-enforced witness-consent confirmation.
+Migration `0004_complaint_intake_foundation.sql` adds private complaint records, separately encrypted confidential reporter contacts, append-only status events, and append-only complaint audit events. Migration `0006_complaint_location_witness_details.sql` adds encrypted road/checkpoint/station details, encrypted witness details, and a database-enforced witness-consent confirmation. Migration `0008_complaint_privacy_retention_foundation.sql` adds the empty retention-policy registry, legal holds, and minimal privacy-request register.
 
 The API exposes:
 - `POST /api/v1/complaints` — JSON anonymous/confidential report intake, including reports where officer identification is unavailable or partial.

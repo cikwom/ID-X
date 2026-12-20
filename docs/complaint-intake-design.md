@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, public report/status screens, and PostgreSQL-backed distributed rate limiting are implemented. Evidence storage and agency referral are not implemented.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, public report/status screens, and PostgreSQL-backed distributed rate limiting are implemented. Evidence storage and agency referral are not implemented. Migration `0008_complaint_privacy_retention_foundation.sql` adds an empty retention-policy registry, protected legal holds, and a minimal data-subject request register; no automated deletion or retention duration is enabled.
 
 ## 1. Product and trust boundaries
 
@@ -115,6 +115,18 @@ The limiter deliberately ignores `Forwarded` and `X-Forwarded-For` headers becau
 
 Before live use, the platform still needs remaining abuse controls, idempotency, monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
+## 7. Privacy, retention, data-subject requests, and legal holds
+
+Migration `0008_complaint_privacy_retention_foundation.sql` adds three governance records:
+
+- `complaint_retention_policies` — versioned retention schedules by data category. The registry is deliberately empty after migration. A policy can become active only with a positive duration, legal-basis code, recorded approving administrator, approval timestamp, effective date, and a hash reference to the approval record. Policy versions cannot be edited or deleted; an active version can only be deactivated and superseded.
+- `complaint_legal_holds` — one active preservation hold per complaint. Hold details are immutable, a hold cannot be deleted, and release requires a recorded administrator and reason code. A database trigger rejects deletion of a complaint while an active hold exists.
+- `complaint_privacy_requests` — a minimal register for access, correction, erasure, restriction, and objection requests. It stores workflow status and reviewer references only; requester identity, contact details, complaint content, and legal correspondence must remain in separately protected channels.
+
+No retention durations are hard-coded or seeded. Categories include complaint content, confidential reporter contacts, status events, complaint audit records, rate-limit fingerprints, evidence, and infrastructure logs. These categories must be assessed separately; application database policies do not automatically govern hosting-provider or reverse-proxy logs, backups, exports, or future evidence storage.
+
+**Important limitations:** this is a database governance foundation, not a completed data-subject rights workflow or deletion service. There is no automated purge, anonymisation, or deletion job. The schema does not itself determine lawful basis, response deadlines, exemptions, or whether a request should be granted. A qualified Nigerian privacy/legal review must approve the lawful basis, notice, data-subject procedures, retention periods, disclosure rules, and backup expiry approach before any policy is activated. Until then, keep complaint intake disabled and preserve records under the existing access controls.
+
 ## 8. Evidence and referrals are intentionally deferred
 
 This migration does not add file uploads or public evidence URLs. Evidence upload must wait until private object storage, file-type/size validation, malware scanning, encryption, access auditing, retention/deletion, and incident response are implemented.
@@ -131,6 +143,7 @@ This migration does not notify or refer cases to agencies. Referral requires ver
 - [x] Create role-restricted case review and separately authorised contact access APIs.
 - [x] Connect the case review APIs to the `/admin` browser dashboard.
 - [ ] Audit every view, decrypt, export, status change, and referral.
+- [x] Add an empty, versioned retention-policy registry, legal-hold safeguards, and a minimal data-subject request register; no retention duration or automated deletion is enabled.
 - [ ] Define privacy notice, lawful basis, data-subject rights, retention, deletion, and legally authorised disclosure with qualified Nigerian counsel.
 - [ ] Complete an independent security review, backup/restore drill, and incident-response plan.
 - [ ] Implement private evidence storage and malware scanning before enabling uploads.
