@@ -172,17 +172,24 @@ func (s *Server) complaintDetail(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if keyVersion != complaints.KeyVersion {
-		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "case_key_version_unavailable", "failure", map[string]any{"key_version": keyVersion})
-		_ = s.audit(r, tx, user.ID, "complaint.case.view", "complaint", complaintID, "failure")
-		_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"case_key_version_unavailable", map[string]any{"key_version": keyVersion},
+			"complaint.case.view"); auditErr != nil {
+			s.logger.Error("complaint key-version failure audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "complaint_unavailable")
+			return
+		}
 		writeError(w, http.StatusServiceUnavailable, "complaint_key_version_unavailable")
 		return
 	}
 	failDecryption := func(field string, cause error) {
 		s.logger.Error("complaint field decryption failed", "field", field, "error", cause)
-		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "case_decryption_failed", "failure", map[string]any{"field": field})
-		_ = s.audit(r, tx, user.ID, "complaint.case.view", "complaint", complaintID, "failure")
-		_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"case_decryption_failed", map[string]any{"field": field}, "complaint.case.view"); auditErr != nil {
+			s.logger.Error("complaint decryption failure audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "complaint_unavailable")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "complaint_decryption_failed")
 	}
 
@@ -409,9 +416,12 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil && (reporterMode != "confidential" || len(ciphertext) == 0) {
-		if auditErr := recordComplaintAudit(r, tx, complaintID, user.ID, "contact_access_denied", "denied", map[string]any{"reason_code": input.ReasonCode}); auditErr == nil {
-			_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "denied")
-			_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"contact_access_denied", map[string]any{"reason_code": input.ReasonCode},
+			"complaint.contact.view"); auditErr != nil {
+			s.logger.Error("complaint contact denial audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "contact_access_failed")
+			return
 		}
 		writeError(w, http.StatusNotFound, "contact_not_available")
 		return
@@ -422,18 +432,25 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if keyVersion != complaints.KeyVersion {
-		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "contact_key_version_unavailable", "failure", map[string]any{"reason_code": input.ReasonCode, "key_version": keyVersion})
-		_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "failure")
-		_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"contact_key_version_unavailable", map[string]any{"reason_code": input.ReasonCode, "key_version": keyVersion},
+			"complaint.contact.view"); auditErr != nil {
+			s.logger.Error("complaint contact key-version audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "contact_access_failed")
+			return
+		}
 		writeError(w, http.StatusServiceUnavailable, "complaint_key_version_unavailable")
 		return
 	}
 	plaintext, err := s.complaintCipher.Decrypt(complaintID, "reporter_contact", ciphertext)
 	if err != nil {
 		s.logger.Error("complaint contact decryption failed", "error", err)
-		if auditErr := recordComplaintAudit(r, tx, complaintID, user.ID, "contact_decryption_failed", "failure", map[string]any{"reason_code": input.ReasonCode}); auditErr == nil {
-			_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "failure")
-			_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"contact_decryption_failed", map[string]any{"reason_code": input.ReasonCode},
+			"complaint.contact.view"); auditErr != nil {
+			s.logger.Error("complaint contact decryption failure audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "contact_access_failed")
+			return
 		}
 		writeError(w, http.StatusInternalServerError, "contact_access_failed")
 		return
@@ -445,9 +462,13 @@ func (s *Server) viewComplaintContact(w http.ResponseWriter, r *http.Request) {
 	}
 	if err := json.Unmarshal([]byte(plaintext), &contact); err != nil {
 		s.logger.Error("complaint contact payload invalid", "error", err)
-		_ = recordComplaintAudit(r, tx, complaintID, user.ID, "contact_payload_invalid", "failure", map[string]any{"reason_code": input.ReasonCode})
-		_ = s.audit(r, tx, user.ID, "complaint.contact.view", "complaint", complaintID, "failure")
-		_ = tx.Commit()
+		if auditErr := s.commitComplaintFailureAudit(r, tx, complaintID, user.ID,
+			"contact_payload_invalid", map[string]any{"reason_code": input.ReasonCode},
+			"complaint.contact.view"); auditErr != nil {
+			s.logger.Error("complaint contact payload failure audit could not be committed", "error", auditErr)
+			writeError(w, http.StatusInternalServerError, "contact_access_failed")
+			return
+		}
 		writeError(w, http.StatusInternalServerError, "contact_access_failed")
 		return
 	}
@@ -565,6 +586,16 @@ func readComplaintAdminJSON(w http.ResponseWriter, r *http.Request, target any, 
 		return false
 	}
 	return true
+}
+
+func (s *Server) commitComplaintFailureAudit(r *http.Request, tx *sql.Tx, complaintID, actorID, action string, metadata map[string]any, adminAction string) error {
+	if err := recordComplaintAudit(r, tx, complaintID, actorID, action, "failure", metadata); err != nil {
+		return err
+	}
+	if err := s.audit(r, tx, actorID, adminAction, "complaint", complaintID, "failure"); err != nil {
+		return err
+	}
+	return tx.Commit()
 }
 
 func recordComplaintAudit(r *http.Request, tx *sql.Tx, complaintID, actorID, action, outcome string, metadata map[string]any) error {
