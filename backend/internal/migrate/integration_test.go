@@ -688,4 +688,69 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "DELETE FROM admin_audit_events WHERE id = $1", eventID); err == nil {
 		t.Fatal("expected audit event deletion to be rejected")
 	}
+
+	// A failed complaint decryption must be durably audited before the handler
+	// returns. If the audit write itself fails, no complaint content is returned.
+	var originalNarrativeCiphertext []byte
+	if err := db.QueryRowContext(ctx, "SELECT narrative_ciphertext FROM complaints WHERE id = $1::uuid", confidentialID).Scan(&originalNarrativeCiphertext); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, []byte("corrupt-ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	decryptionFailure := httptest.NewRecorder()
+	adminAPI.ServeHTTP(decryptionFailure, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID, nil, caseSession, caseCSRF))
+	if decryptionFailure.Code != http.StatusInternalServerError || strings.Contains(decryptionFailure.Body.String(), confidentialReport["narrative"].(string)) {
+		t.Fatalf("corrupt complaint must fail without exposing content: %d %s", decryptionFailure.Code, decryptionFailure.Body.String())
+	}
+	var failureAuditCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_audit_events WHERE complaint_id = $1::uuid AND action = 'case_decryption_failed' AND outcome = 'failure'", confidentialID).Scan(&failureAuditCount); err != nil {
+		t.Fatal(err)
+	}
+	if failureAuditCount != 1 {
+		t.Fatalf("expected one durable complaint decryption failure audit, got %d", failureAuditCount)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, originalNarrativeCiphertext); err != nil {
+		t.Fatal(err)
+	}
+
+	// Force the complaint audit insert to fail. The detail handler must still
+	// fail closed and must not return decrypted complaint data.
+	if _, err := db.ExecContext(ctx, `
+		CREATE FUNCTION test_reject_case_decryption_audit() RETURNS trigger
+		LANGUAGE plpgsql AS $function$
+		BEGIN
+			IF NEW.action = 'case_decryption_failed' THEN
+				RAISE EXCEPTION 'test audit sink unavailable';
+			END IF;
+			RETURN NEW;
+		END;
+		$function$
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TRIGGER test_reject_case_decryption_audit
+		BEFORE INSERT ON complaint_audit_events
+		FOR EACH ROW EXECUTE FUNCTION test_reject_case_decryption_audit()
+	`); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, []byte("corrupt-ciphertext")); err != nil {
+		t.Fatal(err)
+	}
+	auditSinkFailure := httptest.NewRecorder()
+	adminAPI.ServeHTTP(auditSinkFailure, adminRequest(http.MethodGet, "/api/v1/admin/complaints/"+confidentialID, nil, caseSession, caseCSRF))
+	if auditSinkFailure.Code != http.StatusInternalServerError || strings.Contains(auditSinkFailure.Body.String(), confidentialReport["narrative"].(string)) {
+		t.Fatalf("audit sink failure must fail closed without exposing content: %d %s", auditSinkFailure.Code, auditSinkFailure.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER test_reject_case_decryption_audit ON complaint_audit_events"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "DROP FUNCTION test_reject_case_decryption_audit()"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, originalNarrativeCiphertext); err != nil {
+		t.Fatal(err)
+	}
 }
