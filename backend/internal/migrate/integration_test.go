@@ -52,8 +52,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 8 {
-		t.Fatalf("expected eight applied migrations, got %d", migrationCount)
+	if migrationCount != 9 {
+		t.Fatalf("expected nine applied migrations, got %d", migrationCount)
 	}
 	var retentionPolicyCount, activeRetentionPolicyCount int
 	if err := db.QueryRowContext(ctx, `
@@ -65,16 +65,18 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if retentionPolicyCount != 0 || activeRetentionPolicyCount != 0 {
 		t.Fatalf("retention policy registry must start empty pending legal approval; rows=%d active=%d", retentionPolicyCount, activeRetentionPolicyCount)
 	}
-	var legalHoldIndexCount, privacyRequestTableCount int
+	var legalHoldIndexCount, privacyRequestTableCount, privacyEventTableCount, privacyRequestTriggerCount int
 	if err := db.QueryRowContext(ctx, `
 		SELECT
 			(SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'complaint_legal_holds_one_active_per_case'),
-			(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'complaint_privacy_requests')
-	`).Scan(&legalHoldIndexCount, &privacyRequestTableCount); err != nil {
+			(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'complaint_privacy_requests'),
+			(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'complaint_privacy_request_events'),
+			(SELECT count(DISTINCT trigger_name) FROM information_schema.triggers WHERE trigger_schema = current_schema() AND trigger_name IN ('complaint_privacy_requests_protected', 'complaint_privacy_requests_audit_insert', 'complaint_privacy_requests_audit_update', 'complaint_privacy_request_events_immutable'))
+	`).Scan(&legalHoldIndexCount, &privacyRequestTableCount, &privacyEventTableCount, &privacyRequestTriggerCount); err != nil {
 		t.Fatalf("verify privacy safeguards schema: %v", err)
 	}
-	if legalHoldIndexCount != 1 || privacyRequestTableCount != 1 {
-		t.Fatalf("expected legal-hold uniqueness and privacy-request register; index=%d table=%d", legalHoldIndexCount, privacyRequestTableCount)
+	if legalHoldIndexCount != 1 || privacyRequestTableCount != 1 || privacyEventTableCount != 1 || privacyRequestTriggerCount != 4 {
+		t.Fatalf("expected legal-hold uniqueness, request register, event history, and four workflow triggers; index=%d requests=%d events=%d triggers=%d", legalHoldIndexCount, privacyRequestTableCount, privacyEventTableCount, privacyRequestTriggerCount)
 	}
 
 

@@ -216,3 +216,8 @@ No live database migration, production deployment, or live complaint testing has
 5. **Before live use:** complete MFA, account recovery, privacy/retention and disclosure review, remaining abuse controls, evidence/referral safeguards, operational controls, backup/restore drills, independent security review, and qualified Nigerian legal/privacy review.
 
 Architecture status should be revised as implementation changes. Planned capabilities must remain labelled as planned until code, tests, and operational controls demonstrate they exist.
+
+
+### Privacy request controls
+
+Migration `0009_complaint_privacy_request_workflow.sql` adds immutable request identity, constrained status/verification transitions, and append-only administrative request-event history. Erasure approval is automatically paused when a complaint has an active legal hold. These controls do not delete or alter complaint data and do not constitute a complete data-subject request service. Requester identity and supporting correspondence remain outside the administrative register in separately protected channels. No retention schedule is active and complaint intake remains disabled.
