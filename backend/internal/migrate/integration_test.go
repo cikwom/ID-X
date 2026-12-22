@@ -71,12 +71,12 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 			(SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'complaint_legal_holds_one_active_per_case'),
 			(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'complaint_privacy_requests'),
 			(SELECT count(*) FROM information_schema.tables WHERE table_schema = current_schema() AND table_name = 'complaint_privacy_request_events'),
-			(SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = current_schema() AND trigger_name IN ('complaint_privacy_requests_protected', 'complaint_privacy_requests_audit_insert', 'complaint_privacy_requests_audit_update'))
+			(SELECT count(*) FROM information_schema.triggers WHERE trigger_schema = current_schema() AND trigger_name IN ('complaint_privacy_requests_protected', 'complaint_privacy_requests_audit_insert', 'complaint_privacy_requests_audit_update', 'complaint_privacy_request_events_immutable'))
 	`).Scan(&legalHoldIndexCount, &privacyRequestTableCount, &privacyEventTableCount, &privacyRequestTriggerCount); err != nil {
 		t.Fatalf("verify privacy safeguards schema: %v", err)
 	}
-	if legalHoldIndexCount != 1 || privacyRequestTableCount != 1 || privacyEventTableCount != 1 || privacyRequestTriggerCount != 3 {
-		t.Fatalf("expected legal-hold uniqueness, request register, event history, and three workflow triggers; index=%d requests=%d events=%d triggers=%d", legalHoldIndexCount, privacyRequestTableCount, privacyEventTableCount, privacyRequestTriggerCount)
+	if legalHoldIndexCount != 1 || privacyRequestTableCount != 1 || privacyEventTableCount != 1 || privacyRequestTriggerCount != 4 {
+		t.Fatalf("expected legal-hold uniqueness, request register, event history, and four workflow triggers; index=%d requests=%d events=%d triggers=%d", legalHoldIndexCount, privacyRequestTableCount, privacyEventTableCount, privacyRequestTriggerCount)
 	}
 
 
