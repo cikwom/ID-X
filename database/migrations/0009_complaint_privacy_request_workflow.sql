@@ -110,5 +110,17 @@ CREATE TRIGGER complaint_privacy_requests_audit_update
     AFTER UPDATE ON complaint_privacy_requests
     FOR EACH ROW EXECUTE FUNCTION audit_complaint_privacy_request();
 
+
+CREATE FUNCTION prevent_complaint_privacy_request_event_mutation() RETURNS trigger
+LANGUAGE plpgsql AS $function$
+BEGIN
+    RAISE EXCEPTION 'privacy request event history is append-only';
+END;
+$function$;
+
+CREATE TRIGGER complaint_privacy_request_events_immutable
+    BEFORE UPDATE OR DELETE ON complaint_privacy_request_events
+    FOR EACH ROW EXECUTE FUNCTION prevent_complaint_privacy_request_event_mutation();
+
 COMMENT ON TABLE complaint_privacy_request_events IS
     'Append-only administrative history for privacy-request workflow metadata. Never store requester identity, contact details, complaint content, evidence, or legal correspondence here.';
