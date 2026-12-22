@@ -150,3 +150,17 @@ This migration does not notify or refer cases to agencies. Referral requires ver
 - [ ] Verify official agency referral routes before enabling notifications or referrals.
 
 The public browser form and status screen are connected, but intake remains disabled by default. No real complaint has been accepted, no live database has been migrated, and no agency has been contacted.
+
+
+### Privacy-request workflow safeguards (migration 0009)
+
+Migration `0009_complaint_privacy_request_workflow.sql` strengthens the request register before any requester-facing workflow is exposed:
+
+- Request identity fields (complaint, type, creator, and request timestamp) cannot be rewritten; request rows and event history cannot be deleted.
+- Database-enforced status transitions prevent arbitrary state changes. Verification can move from pending to a terminal verification result only once.
+- Every registration and update writes append-only event history in the same database transaction. Event metadata is limited to workflow states, verification state, reviewer ID, and a decision code.
+- An erasure request cannot be approved while an active legal hold exists; the database records `paused_legal_hold` instead.
+- This is workflow governance only. It does not perform erasure, correction, access disclosure, restriction, anonymisation, or automatic retention deletion. No retention durations are seeded, and no policy is activated.
+- The current register is administrator-entered; a secure requester-facing intake channel and identity-verification procedure remain future work. Do not put requester identity, contact details, complaint content, or legal correspondence into these administrative tables.
+
+Complaint intake remains disabled pending qualified Nigerian legal/privacy review.
