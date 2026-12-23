@@ -59,9 +59,18 @@ clearGpsButton.addEventListener("click", () => {
 
 form.elements.landmark.addEventListener("input", updateLocationProvenance);
 form.elements.specificLocation.addEventListener("input", updateLocationProvenance);
-form.elements.date.addEventListener("change", () => {
-  if (!form.elements.date.value) form.elements.timePrecision.value = "approximate";
-});
+function validateIncidentTimeInputs() {
+  const hasDate = Boolean(form.elements.date.value);
+  const hasTime = Boolean(form.elements.time.value);
+  const exactWithoutBoth = form.elements.timePrecision.value === "exact" && (!hasDate || !hasTime);
+  const timeWithoutDate = hasTime && !hasDate;
+  form.elements.date.setCustomValidity(timeWithoutDate
+    ? "Add the encounter date when entering a time."
+    : exactWithoutBoth ? "Exact time requires both the date and time." : "");
+}
+form.elements.date.addEventListener("change", validateIncidentTimeInputs);
+form.elements.time.addEventListener("change", validateIncidentTimeInputs);
+form.elements.timePrecision.addEventListener("change", validateIncidentTimeInputs);
 
 function toggleFields() {
   const identity = form.querySelector('input[name="identification"]:checked')?.value;
@@ -238,6 +247,7 @@ function showAcceptedReport(reference) {
 form.addEventListener("submit", async event => {
   event.preventDefault();
   toggleFields();
+  validateIncidentTimeInputs();
   if (!form.reportValidity()) return;
   const submit = form.querySelector('button[type="submit"]');
   submit.disabled = true;
