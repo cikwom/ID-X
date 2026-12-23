@@ -115,8 +115,17 @@
           </div>
           <div class="location-capture-tools">
             <button class="button button-outline" id="capture-gps" type="button">Use my current location (optional)</button>
+            <button class="button button-outline" id="adjust-location" type="button" aria-expanded="false" aria-controls="manual-pin-fields">Enter or correct coordinates</button>
             <button class="button button-outline" id="clear-gps" type="button" disabled>Remove captured location</button>
             <p class="capture-status" id="gps-status" role="status" aria-live="polite">GPS is off. You can enter a landmark or road instead; location permission is never requested automatically.</p>
+            <div class="manual-pin-fields" id="manual-pin-fields" hidden>
+              <p class="field-hint">Enter coordinates only if you already know the incident location. This is a coordinate entry tool, not a live map. No third-party map tiles or location service is contacted.</p>
+              <div class="field-grid">
+                <label>Latitude <input name="pinLatitude" type="number" min="-90" max="90" step="any" inputmode="decimal" placeholder="e.g. 9.0765"></label>
+                <label>Longitude <input name="pinLongitude" type="number" min="-180" max="180" step="any" inputmode="decimal" placeholder="e.g. 7.3986"></label>
+              </div>
+              <button class="button button-outline" id="apply-pin" type="button">Use this coordinate pin</button>
+            </div>
           </div>
           <input type="hidden" name="locationCaptureMethod" value="unavailable">
           <input type="hidden" name="incidentTimezone" value="Africa/Lagos">
