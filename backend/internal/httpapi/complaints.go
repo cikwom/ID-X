@@ -415,7 +415,9 @@ func (input *complaintSubmissionRequest) normalise() {
 	input.EncounterDate = strings.TrimSpace(input.EncounterDate)
 	if input.IncidentTimezone == "" { input.IncidentTimezone = "Africa/Lagos" }
 	if input.LocationCaptureMethod == "" { input.LocationCaptureMethod = "unavailable" }
-	if input.IncidentTimePrecision == "" {\n\t\tif input.EncounterDate != "" || input.ApproximateTime != "" { input.IncidentTimePrecision = "approximate" } else { input.IncidentTimePrecision = "unknown" }\n\t}
+	if input.IncidentTimePrecision == "" {
+		if input.EncounterDate != "" || input.ApproximateTime != "" { input.IncidentTimePrecision = "approximate" } else { input.IncidentTimePrecision = "unknown" }
+	}
 	if input.IncidentTimeSource == "" { input.IncidentTimeSource = "reporter" }
 	input.ApproximateTime = strings.TrimSpace(input.ApproximateTime)
 	input.OfficerIdentificationStatus = strings.TrimSpace(strings.ToLower(input.OfficerIdentificationStatus))
