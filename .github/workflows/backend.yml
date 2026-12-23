@@ -9,7 +9,7 @@ on:
       - ".github/workflows/backend.yml"
       - "app.js"
       - "index.html"
-      - "styles.css"
+      - "styles.css"\n      - "evidence-preview.mjs"\n      - "tests/**"
   pull_request:
     paths:
       - "backend/**"
@@ -30,7 +30,7 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Validate public JavaScript
-        run: node --check app.js
+        run: |\n          node --check app.js\n          node --check evidence-preview.mjs\n          node --test tests/*.test.mjs
 
   go:
     name: Go test and vet
