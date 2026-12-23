@@ -7,7 +7,7 @@
   <meta name="description" content="ID-X helps people document public enforcement encounters, even when an officer's identity is unavailable.">
   <title>Report an encounter · ID-X</title>
   <link rel="stylesheet" href="styles.css">
-  <script src="app.js" defer></script>
+  <script src="app.js" defer></script>\n  <script type="module" src="evidence-preview.mjs"></script>
 </head>
 <body>
   <header class="site-header">
@@ -154,7 +154,20 @@
             <label>Vehicle registration or official unit markings (optional)<textarea name="vehicleDetails" rows="3" maxlength="500" placeholder="Only if safely observable. Do not put yourself at risk."></textarea></label>
             <label class="full">What happened? <textarea name="incident" rows="5" minlength="20" maxlength="5000" required placeholder="Describe the encounter in your own words. Include what happened before, during and after, as best you remember."></textarea></label>
             <div class="full witness-details-field"><label>Witness details (optional) <textarea name="witnessDetails" rows="3" maxlength="500" placeholder="Only include witness information if they have agreed to be identified. Do not include their private contact details."></textarea></label><label class="consent witness-consent"><input type="checkbox" name="witnessConsent"><span>I confirm that any witness details above are shared with the witness’s consent.</span></label></div>
-            <label class="full">Evidence uploads <input name="evidence" type="file" multiple accept="image/*,video/*,.pdf,.doc,.docx" disabled><small class="input-help">Evidence upload is not available. Do not attach files or send evidence to an unofficial contact.</small></label>
+            <div class="full evidence-capture">
+              <span class="evidence-label">Evidence (optional)</span>
+              <p class="input-help">You may take a photo, record a short video, or choose an existing file. This is a private on-device preview only: files are NOT uploaded, attached to your report, or saved by ID-X.</p>
+              <div class="evidence-actions">
+                <button class="button button-outline" id="capture-evidence-photo" type="button">Take a photo</button>
+                <button class="button button-outline" id="capture-evidence-video" type="button">Record a video</button>
+                <button class="button button-outline" id="choose-evidence-files" type="button">Choose files</button>
+              </div>
+              <input class="evidence-file-input" id="evidence-photo-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic" capture="environment" hidden>
+              <input class="evidence-file-input" id="evidence-video-input" type="file" accept="video/mp4,video/webm,.mp4,.webm" capture="environment" hidden>
+              <input class="evidence-file-input" id="evidence-picker-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/webm,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.mp4,.webm,.pdf" multiple hidden>
+              <p class="evidence-status" id="evidence-status" role="status" aria-live="polite">No files selected. You can submit a report without evidence.</p>
+              <div class="evidence-preview-list" id="evidence-preview-list" aria-live="polite"></div>
+            </div>
           </div>
         </fieldset>
 
