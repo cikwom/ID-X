@@ -87,3 +87,5 @@
 @media(prefers-color-scheme:dark){.privacy-explainer,.case-status-form,.case-status-result{background:#14251b;border-color:#31483a}.privacy-explainer summary,.case-status-current{color:#a7d4b4}.case-reference-code{background:#1b3023;color:#f3fff5;border-color:#52765f}.case-status-event{background:#192d21}}
 
 .location-capture-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}.capture-status{flex-basis:100%;margin:0;color:var(--muted);font-size:12px}.location-capture-tools button:disabled{opacity:.5;cursor:not-allowed}
+
+.manual-pin-fields{flex-basis:100%;width:100%;padding:16px;border:1px solid var(--border);border-radius:12px;background:var(--surface)}.manual-pin-fields .field-grid{margin:12px 0}.manual-pin-fields [name="pinLatitude"],.manual-pin-fields [name="pinLongitude"]{width:100%}
