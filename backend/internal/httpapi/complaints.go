@@ -244,7 +244,8 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO complaints (
 			id, case_reference_hash, case_reference_hint, reporter_mode,
 			agency_id, agency_unknown, agency_label_ciphertext, jurisdiction_id,
-			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,\n\t\t\tincident_location_ciphertext, location_capture_method, location_accuracy_m, location_captured_at, incident_timezone, incident_time_precision, incident_time_source,
+			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,
+			incident_location_ciphertext, location_capture_method, location_accuracy_m, location_captured_at, incident_timezone, incident_time_precision, incident_time_source,
 			officer_identification_status, officer_name_ciphertext,
 			service_number_ciphertext, officer_description_ciphertext,
 			unit_vehicle_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed, narrative_ciphertext, encryption_key_version
