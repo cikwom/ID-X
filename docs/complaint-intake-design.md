@@ -194,3 +194,10 @@ The public report form now:
 - Provides a local clear action for a captured GPS point before submission.
 
 The interface does not show coordinates in public status, does not add a map-pin picker, and does not upload photos/videos. Complaint intake remains disabled by default. Browser permission behaviour and end-to-end API encryption/persistence still require automated browser coverage before the interface is considered complete.
+
+
+## Manual coordinate pin correction
+
+The public report form supports manually entering or correcting latitude and longitude after an optional GPS capture. A manually set point is submitted with `location_capture_method: map_pin`; GPS accuracy and capture-time metadata are not falsely carried over to a manually corrected point. The interface validates latitude (-90 to 90) and longitude (-180 to 180), labels the point as manually supplied rather than GPS-verified, and permits the reporter to clear it.
+
+This deliberately does not embed a third-party basemap or tile service. Exact incident coordinates are sensitive; a hosted map can disclose approximate location through tile requests and browser/network metadata. A visual map and drag-to-place interaction remain deferred until the provider, tile policy, data disclosure, and privacy implications have been reviewed. The coordinate fields remain optional; landmark/road descriptions continue to work without coordinates.
