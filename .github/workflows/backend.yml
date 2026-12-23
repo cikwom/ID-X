@@ -10,6 +10,8 @@ on:
       - "app.js"
       - "index.html"
       - "styles.css"
+      - "evidence-preview.mjs"
+      - "tests/**"
   pull_request:
     paths:
       - "backend/**"
@@ -18,6 +20,10 @@ on:
       - "app.js"
       - "index.html"
       - "styles.css"
+      - "evidence-preview.mjs"
+      - "tests/**"
+      - "evidence-preview.mjs"
+      - "tests/**"
 
 permissions:
   contents: read
@@ -30,7 +36,10 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v4
       - name: Validate public JavaScript
-        run: node --check app.js
+        run: |
+          node --check app.js
+          node --check evidence-preview.mjs
+          node --test tests/*.test.mjs
 
   go:
     name: Go test and vet
