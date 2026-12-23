@@ -9,18 +9,23 @@ const routeHint = document.querySelector("#route-hint");
 const gpsButton = document.querySelector("#capture-gps");
 const clearGpsButton = document.querySelector("#clear-gps");
 const gpsStatus = document.querySelector("#gps-status");
+const adjustLocationButton = document.querySelector("#adjust-location");
+const manualPinFields = document.querySelector("#manual-pin-fields");
+const applyPinButton = document.querySelector("#apply-pin");
 let capturedIncidentLocation = null;
+let selectedLocationCaptureMethod = "unavailable";
 
 function updateLocationProvenance() {
   const method = form.elements.locationCaptureMethod;
   if (capturedIncidentLocation) {
-    method.value = "device_gps";
+    method.value = selectedLocationCaptureMethod;
     clearGpsButton.disabled = false;
     return;
   }
   clearGpsButton.disabled = true;
-  method.value = form.elements.landmark.value.trim() || form.elements.specificLocation.value.trim()
+  selectedLocationCaptureMethod = form.elements.landmark.value.trim() || form.elements.specificLocation.value.trim()
     ? "manually_described" : "unavailable";
+  method.value = selectedLocationCaptureMethod;
 }
 
 gpsButton.addEventListener("click", () => {
@@ -37,6 +42,9 @@ gpsButton.addEventListener("click", () => {
       accuracy_m: position.coords.accuracy,
       captured_at: new Date(position.timestamp || Date.now()).toISOString()
     };
+    selectedLocationCaptureMethod = "device_gps";
+    form.elements.pinLatitude.value = position.coords.latitude;
+    form.elements.pinLongitude.value = position.coords.longitude;
     updateLocationProvenance();
     gpsStatus.textContent = `Location captured on this device (reported accuracy ±${Math.round(position.coords.accuracy)} m). It will be encrypted before storage if the server accepts the report.`;
     gpsButton.disabled = false;
@@ -51,10 +59,45 @@ gpsButton.addEventListener("click", () => {
   }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
 });
 
+adjustLocationButton.addEventListener("click", () => {
+  const willOpen = manualPinFields.hidden;
+  manualPinFields.hidden = !willOpen;
+  adjustLocationButton.setAttribute("aria-expanded", String(willOpen));
+  if (willOpen && capturedIncidentLocation) {
+    form.elements.pinLatitude.value = capturedIncidentLocation.latitude;
+    form.elements.pinLongitude.value = capturedIncidentLocation.longitude;
+  }
+});
+
+applyPinButton.addEventListener("click", () => {
+  const latitude = form.elements.pinLatitude.valueAsNumber;
+  const longitude = form.elements.pinLongitude.valueAsNumber;
+  const valid = Number.isFinite(latitude) && latitude >= -90 && latitude <= 90 &&
+    Number.isFinite(longitude) && longitude >= -180 && longitude <= 180;
+  form.elements.pinLatitude.setCustomValidity(Number.isFinite(latitude) && (latitude < -90 || latitude > 90)
+    ? "Latitude must be between -90 and 90." : "");
+  form.elements.pinLongitude.setCustomValidity(Number.isFinite(longitude) && (longitude < -180 || longitude > 180)
+    ? "Longitude must be between -180 and 180." : "");
+  if (!valid) {
+    form.elements.pinLatitude.reportValidity();
+    form.elements.pinLongitude.reportValidity();
+    return;
+  }
+  capturedIncidentLocation = {latitude, longitude};
+  selectedLocationCaptureMethod = "map_pin";
+  updateLocationProvenance();
+  gpsStatus.textContent = "Coordinate pin set manually. This point is not GPS-verified; check it against your own knowledge before submitting.";
+  manualPinFields.hidden = true;
+  adjustLocationButton.setAttribute("aria-expanded", "false");
+});
+
 clearGpsButton.addEventListener("click", () => {
   capturedIncidentLocation = null;
+  selectedLocationCaptureMethod = "unavailable";
+  form.elements.pinLatitude.value = "";
+  form.elements.pinLongitude.value = "";
   updateLocationProvenance();
-  gpsStatus.textContent = "Captured GPS location removed. You can enter a landmark or road instead.";
+  gpsStatus.textContent = "Captured coordinates removed. You can enter a landmark or road instead.";
 });
 
 form.elements.landmark.addEventListener("input", updateLocationProvenance);
@@ -193,8 +236,7 @@ function buildComplaintPayload(data) {
       (data.get("date") && data.get("time") && data.get("timePrecision") === "exact" ? "exact" : "approximate"),
     incident_time_source: "reporter",
     incident_timezone: form.elements.incidentTimezone.value || "Africa/Lagos",
-    location_capture_method: capturedIncidentLocation ? "device_gps" :
-      (String(data.get("landmark") || "").trim() || String(data.get("specificLocation") || "").trim() ? "manually_described" : "unavailable"),
+    location_capture_method: selectedLocationCaptureMethod,
     incident_location: capturedIncidentLocation,
     officer_identification_status: ({yes:"known",no:"unavailable",partial:"partial"})[identification],
     officer_name: String(data.get("officerName") || "").trim(),
@@ -263,6 +305,11 @@ form.addEventListener("submit", async event => {
     showAcceptedReport(result.case_reference);
     form.reset();
     capturedIncidentLocation = null;
+    selectedLocationCaptureMethod = "unavailable";
+    form.elements.pinLatitude.value = "";
+    form.elements.pinLongitude.value = "";
+    manualPinFields.hidden = true;
+    adjustLocationButton.setAttribute("aria-expanded", "false");
     form.elements.incidentTimezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos";
     gpsStatus.textContent = "GPS is off. You can enter a landmark or road instead; location permission is never requested automatically.";
     updateLocationProvenance();
