@@ -181,3 +181,16 @@ Complaint intake remains disabled pending qualified Nigerian legal/privacy revie
 
 
 Precise coordinates are sensitive location data. Access must be limited to authorised case reviewers and audited. Do not copy exact coordinates into audit metadata, notifications, URLs, analytics, or logs. A public-facing report must never reveal a reporter's route, home, workplace, or other sensitive location.
+
+
+## Incident time and location capture interface
+
+The public report form now:
+- Requests browser geolocation only after the reporter presses the optional location button; it never prompts automatically.
+- Records latitude/longitude, reported accuracy, and the device capture timestamp in the request. The API encrypts the coordinate payload before database persistence.
+- Allows location permission to be declined or unavailable; landmark/road text remains an alternative and is marked as manually described.
+- Records the browser's IANA timezone, falling back to `Africa/Lagos` when the browser does not expose one.
+- Distinguishes exact time, approximate time, and unknown time. Time entered by the reporter is labelled as reporter-supplied, not independently verified.
+- Provides a local clear action for a captured GPS point before submission.
+
+The interface does not show coordinates in public status, does not add a map-pin picker, and does not upload photos/videos. Complaint intake remains disabled by default. Browser permission behaviour and end-to-end API encryption/persistence still require automated browser coverage before the interface is considered complete.
