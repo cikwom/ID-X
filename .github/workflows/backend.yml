@@ -22,6 +22,8 @@ on:
       - "styles.css"
       - "evidence-preview.mjs"
       - "tests/**"
+      - "evidence-preview.mjs"
+      - "tests/**"
 
 permissions:
   contents: read
