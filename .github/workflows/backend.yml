@@ -20,6 +20,8 @@ on:
       - "app.js"
       - "index.html"
       - "styles.css"
+      - "evidence-preview.mjs"
+      - "tests/**"
 
 permissions:
   contents: read
