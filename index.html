@@ -113,14 +113,28 @@
             <label>Nearest landmark<input name="landmark" maxlength="160" placeholder="e.g. Near the main market"></label>
             <label class="full">Road, checkpoint, station or office name (if known)<input name="specificLocation" maxlength="240" placeholder="Add a road or checkpoint name, if known"></label>
           </div>
-          <p class="field-hint">State and LGA are optional. If a location is not listed or the selectors are unavailable, include the state/LGA in the landmark or encounter narrative. You can still report without selecting them.</p>
+          <div class="location-capture-tools">
+            <button class="button button-outline" id="capture-gps" type="button">Use my current location (optional)</button>
+            <button class="button button-outline" id="clear-gps" type="button" disabled>Remove captured location</button>
+            <p class="capture-status" id="gps-status" role="status" aria-live="polite">GPS is off. You can enter a landmark or road instead; location permission is never requested automatically.</p>
+          </div>
+          <input type="hidden" name="locationCaptureMethod" value="unavailable">
+          <input type="hidden" name="incidentTimezone" value="Africa/Lagos">
+          <p class="field-hint">State and LGA are optional. If a location is not listed or the selectors are unavailable, include the state/LGA in the landmark or encounter narrative. You can still report without selecting them. GPS coordinates are optional, encrypted before database storage, and never shown in public case status.</p>
         </fieldset>
 
         <fieldset>
           <legend><span>04</span> When did it happen?</legend>
           <div class="field-grid">
             <label>Date of encounter (if known)<input name="date" type="date"></label>
-            <label>Approximate time<input name="time" type="time"></label>
+            <label>Time of encounter (if known)<input name="time" type="time"></label>
+            <label>Time accuracy
+              <select name="timePrecision">
+                <option value="approximate" selected>Approximate / best estimate</option>
+                <option value="exact">Exact time</option>
+              </select>
+            </label>
+            <p class="field-hint full">If you do not know the date or time, leave both blank. Your device timezone is recorded so the time is interpreted correctly; the time you enter is treated as your recollection, not an independently verified timestamp.</p>
           </div>
         </fieldset>
 
