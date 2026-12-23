@@ -415,7 +415,7 @@ func (input *complaintSubmissionRequest) normalise() {
 	input.EncounterDate = strings.TrimSpace(input.EncounterDate)
 	if input.IncidentTimezone == "" { input.IncidentTimezone = "Africa/Lagos" }
 	if input.LocationCaptureMethod == "" { input.LocationCaptureMethod = "unavailable" }
-	if input.IncidentTimePrecision == "" { input.IncidentTimePrecision = "unknown" }
+	if input.IncidentTimePrecision == "" {\n\t\tif input.EncounterDate != "" || input.ApproximateTime != "" { input.IncidentTimePrecision = "approximate" } else { input.IncidentTimePrecision = "unknown" }\n\t}
 	if input.IncidentTimeSource == "" { input.IncidentTimeSource = "reporter" }
 	input.ApproximateTime = strings.TrimSpace(input.ApproximateTime)
 	input.OfficerIdentificationStatus = strings.TrimSpace(strings.ToLower(input.OfficerIdentificationStatus))
@@ -519,7 +519,7 @@ func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool
 	}
 
 	if input.IncidentTimePrecision == "unknown" && (input.EncounterDate != "" || input.ApproximateTime != "") { return nil, nil, false }
-	if input.IncidentTimePrecision != "unknown" && input.EncounterDate == "" { return nil, nil, false }
+	if input.IncidentTimePrecision != "unknown" && input.EncounterDate == "" { return nil, nil, false }\n\tif input.IncidentTimePrecision == "exact" && input.ApproximateTime == "" { return nil, nil, false }
 	var encounterDate *time.Time
 	if input.EncounterDate != "" {
 		parsed, err := time.Parse("2006-01-02", input.EncounterDate)
