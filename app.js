@@ -6,6 +6,62 @@ const reportLGA = document.querySelector("#report-lga");
 const otherAgencyField = document.querySelector("#other-agency-field");
 const formResult = document.querySelector("#form-result");
 const routeHint = document.querySelector("#route-hint");
+const gpsButton = document.querySelector("#capture-gps");
+const clearGpsButton = document.querySelector("#clear-gps");
+const gpsStatus = document.querySelector("#gps-status");
+let capturedIncidentLocation = null;
+
+function updateLocationProvenance() {
+  const method = form.elements.locationCaptureMethod;
+  if (capturedIncidentLocation) {
+    method.value = "device_gps";
+    clearGpsButton.disabled = false;
+    return;
+  }
+  clearGpsButton.disabled = true;
+  method.value = form.elements.landmark.value.trim() || form.elements.specificLocation.value.trim()
+    ? "manually_described" : "unavailable";
+}
+
+gpsButton.addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    gpsStatus.textContent = "This browser does not support location access. You can enter a landmark or road instead.";
+    return;
+  }
+  gpsButton.disabled = true;
+  gpsStatus.textContent = "Waiting for your permission and device location…";
+  navigator.geolocation.getCurrentPosition(position => {
+    capturedIncidentLocation = {
+      latitude: position.coords.latitude,
+      longitude: position.coords.longitude,
+      accuracy_m: position.coords.accuracy,
+      captured_at: new Date(position.timestamp || Date.now()).toISOString()
+    };
+    updateLocationProvenance();
+    gpsStatus.textContent = `Location captured on this device (reported accuracy ±${Math.round(position.coords.accuracy)} m). It will be encrypted before storage if the server accepts the report.`;
+    gpsButton.disabled = false;
+  }, error => {
+    capturedIncidentLocation = null;
+    updateLocationProvenance();
+    const reason = error.code === error.PERMISSION_DENIED ? "Location permission was denied." :
+      error.code === error.POSITION_UNAVAILABLE ? "Your device could not determine its location." :
+      "The location request timed out.";
+    gpsStatus.textContent = reason + " You can still describe the location manually.";
+    gpsButton.disabled = false;
+  }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
+});
+
+clearGpsButton.addEventListener("click", () => {
+  capturedIncidentLocation = null;
+  updateLocationProvenance();
+  gpsStatus.textContent = "Captured GPS location removed. You can enter a landmark or road instead.";
+});
+
+form.elements.landmark.addEventListener("input", updateLocationProvenance);
+form.elements.specificLocation.addEventListener("input", updateLocationProvenance);
+form.elements.date.addEventListener("change", () => {
+  if (!form.elements.date.value) form.elements.timePrecision.value = "approximate";
+});
 
 function toggleFields() {
   const identity = form.querySelector('input[name="identification"]:checked')?.value;
@@ -87,6 +143,7 @@ async function loadReportFilters() {
   await loadReportLGAs();
 }
 reportState.addEventListener("change", loadReportLGAs);
+form.elements.incidentTimezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos";
 loadReportFilters();
 toggleFields();
 
@@ -123,6 +180,13 @@ function buildComplaintPayload(data) {
     location_details: String(data.get("specificLocation") || "").trim(),
     encounter_date: data.get("date") || "",
     approximate_time: data.get("time") || "",
+    incident_time_precision: !data.get("date") && !data.get("time") ? "unknown" :
+      (data.get("date") && data.get("time") && data.get("timePrecision") === "exact" ? "exact" : "approximate"),
+    incident_time_source: "reporter",
+    incident_timezone: form.elements.incidentTimezone.value || "Africa/Lagos",
+    location_capture_method: capturedIncidentLocation ? "device_gps" :
+      (String(data.get("landmark") || "").trim() || String(data.get("specificLocation") || "").trim() ? "manually_described" : "unavailable"),
+    incident_location: capturedIncidentLocation,
     officer_identification_status: ({yes:"known",no:"unavailable",partial:"partial"})[identification],
     officer_name: String(data.get("officerName") || "").trim(),
     service_number: String(data.get("serviceNumber") || "").trim(),
@@ -188,6 +252,10 @@ form.addEventListener("submit", async event => {
     if (!result.case_reference) throw new Error("submission_response_incomplete");
     showAcceptedReport(result.case_reference);
     form.reset();
+    capturedIncidentLocation = null;
+    form.elements.incidentTimezone.value = Intl.DateTimeFormat().resolvedOptions().timeZone || "Africa/Lagos";
+    gpsStatus.textContent = "GPS is off. You can enter a landmark or road instead; location permission is never requested automatically.";
+    updateLocationProvenance();
     toggleFields();
     await loadReportLGAs();
   } catch (error) {
