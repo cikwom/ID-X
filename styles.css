@@ -85,3 +85,5 @@
 .case-status-event small{color:var(--muted);font-size:11px}
 @media(max-width:700px){.case-status-section{padding:42px 20px}.case-status-form{display:grid}.case-status-form label{min-width:0}.case-status-form button{width:100%}}
 @media(prefers-color-scheme:dark){.privacy-explainer,.case-status-form,.case-status-result{background:#14251b;border-color:#31483a}.privacy-explainer summary,.case-status-current{color:#a7d4b4}.case-reference-code{background:#1b3023;color:#f3fff5;border-color:#52765f}.case-status-event{background:#192d21}}
+
+.location-capture-tools{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:16px}.capture-status{flex-basis:100%;margin:0;color:var(--muted);font-size:12px}.location-capture-tools button:disabled{opacity:.5;cursor:not-allowed}
