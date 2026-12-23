@@ -52,8 +52,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 9 {
-		t.Fatalf("expected nine applied migrations, got %d", migrationCount)
+	if migrationCount != 10 {
+		t.Fatalf("expected ten applied migrations, got %d", migrationCount)
 	}
 	var retentionPolicyCount, activeRetentionPolicyCount int
 	if err := db.QueryRowContext(ctx, `
@@ -77,6 +77,23 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	if legalHoldIndexCount != 1 || privacyRequestTableCount != 1 || privacyEventTableCount != 1 || privacyRequestTriggerCount != 4 {
 		t.Fatalf("expected legal-hold uniqueness, request register, event history, and four workflow triggers; index=%d requests=%d events=%d triggers=%d", legalHoldIndexCount, privacyRequestTableCount, privacyEventTableCount, privacyRequestTriggerCount)
+	}
+
+	var incidentLocationColumns, evidenceTableCount, evidenceProtectionTriggerCount int
+	if err := db.QueryRowContext(ctx, `
+		SELECT
+			(SELECT count(*) FROM information_schema.columns
+			 WHERE table_schema = current_schema() AND table_name = 'complaints'
+			 AND column_name IN ('incident_location_ciphertext', 'location_capture_method', 'location_accuracy_m', 'location_captured_at', 'incident_timezone', 'incident_time_precision', 'incident_time_source')),
+			(SELECT count(*) FROM information_schema.tables
+			 WHERE table_schema = current_schema() AND table_name = 'complaint_evidence_objects'),
+			(SELECT count(DISTINCT trigger_name) FROM information_schema.triggers
+			 WHERE trigger_schema = current_schema() AND trigger_name = 'complaint_evidence_objects_protected')
+	`).Scan(&incidentLocationColumns, &evidenceTableCount, &evidenceProtectionTriggerCount); err != nil {
+		t.Fatalf("verify incident location and evidence schema: %v", err)
+	}
+	if incidentLocationColumns != 7 || evidenceTableCount != 1 || evidenceProtectionTriggerCount != 1 {
+		t.Fatalf("expected seven location provenance columns, evidence manifest, and protection trigger; columns=%d evidence=%d triggers=%d", incidentLocationColumns, evidenceTableCount, evidenceProtectionTriggerCount)
 	}
 
 

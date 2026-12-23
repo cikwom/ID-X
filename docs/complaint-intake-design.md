@@ -1,6 +1,6 @@
 # Secure complaint intake design
 
-**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, public report/status screens, and PostgreSQL-backed distributed rate limiting are implemented. Evidence storage and agency referral are not implemented. Migration `0008_complaint_privacy_retention_foundation.sql` adds an empty retention-policy registry, protected legal holds, and a minimal data-subject request register; no automated deletion or retention duration is enabled.
+**Status:** Encrypted database foundation, feature-gated public intake/status API, role-restricted complaint administration APIs, `/admin` complaint workspace, public report/status screens, and PostgreSQL-backed distributed rate limiting are implemented. Evidence byte storage, upload endpoints, malware scanning, and agency referral are not implemented. Migration `0010_incident_location_evidence_foundation.sql` adds encrypted-coordinate provenance fields and a private evidence-object manifest only; it does not accept uploads or provision object storage. Migration `0008_complaint_privacy_retention_foundation.sql` adds an empty retention-policy registry, protected legal holds, and a minimal data-subject request register; no automated deletion or retention duration is enabled.
 
 ## 1. Product and trust boundaries
 
@@ -71,7 +71,21 @@ Confidential reporters must choose a preferred contact method and provide that e
 
 The raw case reference is displayed only after a successful server response and is not placed in a URL or browser storage. The status form sends it in the POST body and displays only status/public messages. Evidence uploads remain disabled. The API remains disabled by default; if the server returns an unavailable response, the UI states that no report was accepted. A network failure after submission cannot always establish whether the server committed the report, so the UI warns against immediate resubmission.
 
-## 5. Role-restricted case review and contact access
+## 5. Precise incident location, time, and evidence provenance
+
+Migration `0010_incident_location_evidence_foundation.sql` adds the storage contract for more precise incident documentation:
+
+- Exact latitude/longitude is stored only as application-encrypted JSON in `incident_location_ciphertext`, using complaint ID plus the `incident_location` field as authenticated additional data. Coordinates must never appear in public case-status responses, directory results, or public pages.
+- `location_capture_method` distinguishes device GPS, a manually placed map pin, a manually described location, and unavailable location.
+- GPS readings require an accuracy value in metres and a device capture timestamp. Accuracy is a device estimate, not proof that the incident occurred at that point.
+- Incident date/time remains separate from report submission time and GPS capture time. The IANA timezone, reporter-declared precision (exact/approximate/unknown), and time source are recorded separately. The default timezone is `Africa/Lagos`; clients must send unambiguous local incident time and must not silently substitute the current device time.
+- A user may correct a map pin or enter an approximate time; the UI must preserve whether the value was GPS-derived, manually selected, or reporter-estimated.
+
+The evidence table is a **manifest only**. It records an opaque private object key, SHA-256 digest, allow-listed media type, bounded file size (up to 100 MiB per object), scan status, capture time, and encrypted capture metadata. Identity/integrity fields are immutable; scan status can move only from pending to clean or rejected. Object keys must never be returned to clients.
+
+**Not implemented by this schema migration:** camera capture UI, GPS permission UI, interactive map pin, upload endpoint, private object-storage adapter/bucket, encryption-at-rest configuration for object bytes, malware scanner, per-file access audit, download authorisation, quotas, retention/deletion integration, or backup/restore tests. Do not enable uploads until those controls exist and have been tested. Evidence capture must never be required to submit a report, and users must not be encouraged to approach an officer or return to a location to gather evidence.
+
+## 6. Role-restricted case review and contact access
 
 Migration `0005_complaint_admin_roles.sql` adds three narrowly scoped roles to the existing administrator role set:
 
@@ -95,7 +109,7 @@ Case views, queue views, status changes, contact access/denials, and audit-trail
 
 Additional scoped administrator accounts are provisioned through the operator-only `go run ./cmd/admin-provision` command. It requires an existing active platform administrator email and privileged database access; there is no account-management UI or account-recovery workflow yet.
 
-## 6. Encryption and key management
+## 7. Encryption and key management
 
 - Use authenticated encryption (AES-256-GCM) for complaint fields and confidential contact payloads.
 - Use unique random nonces and bind ciphertext to the complaint ID and field name as authenticated additional data.
@@ -105,7 +119,7 @@ Additional scoped administrator accounts are provisioned through the operator-on
 - Do not log request bodies, decrypted fields, case references, contact details, or evidence.
 - Key rotation and recovery must be documented and tested before live use. Losing the key can make confidential data permanently unreadable.
 
-## 7. Abuse, anonymity, and fairness
+## 8. Abuse, anonymity, and fairness
 
 The platform must not claim that anonymous reports are impossible to trace. It must also not create a secret identity backdoor. False-report handling should use human review, documented reasons, rate/duplicate signals, and a fair correction process. A report must not be rejected or publicly labelled false solely because an officer disputes it.
 
@@ -115,7 +129,7 @@ The limiter deliberately ignores `Forwarded` and `X-Forwarded-For` headers becau
 
 Before live use, the platform still needs remaining abuse controls, idempotency, monitoring, a published privacy notice, defined metadata retention, and a lawful disclosure process. Raw network metadata and hosting-provider logs must be reviewed separately from the application database.
 
-## 7. Privacy, retention, data-subject requests, and legal holds
+## 9. Privacy, retention, data-subject requests, and legal holds
 
 Migration `0008_complaint_privacy_retention_foundation.sql` adds three governance records:
 
@@ -127,7 +141,7 @@ No retention durations are hard-coded or seeded. Categories include complaint co
 
 **Important limitations:** this is a database governance foundation, not a completed data-subject rights workflow or deletion service. There is no automated purge, anonymisation, or deletion job. The schema does not itself determine lawful basis, response deadlines, exemptions, or whether a request should be granted. A qualified Nigerian privacy/legal review must approve the lawful basis, notice, data-subject procedures, retention periods, disclosure rules, and backup expiry approach before any policy is activated. Until then, keep complaint intake disabled and preserve records under the existing access controls.
 
-## 8. Evidence and referrals are intentionally deferred
+## 10. Evidence bytes, uploads, and referrals remain deferred
 
 This migration does not add file uploads or public evidence URLs. Evidence upload must wait until private object storage, file-type/size validation, malware scanning, encryption, access auditing, retention/deletion, and incident response are implemented.
 
@@ -164,3 +178,6 @@ Migration `0009_complaint_privacy_request_workflow.sql` strengthens the request 
 - The current register is administrator-entered; a secure requester-facing intake channel and identity-verification procedure remain future work. Do not put requester identity, contact details, complaint content, or legal correspondence into these administrative tables.
 
 Complaint intake remains disabled pending qualified Nigerian legal/privacy review.
+
+
+Precise coordinates are sensitive location data. Access must be limited to authorised case reviewers and audited. Do not copy exact coordinates into audit metadata, notifications, URLs, analytics, or logs. A public-facing report must never reveal a reporter's route, home, workplace, or other sensitive location.
