@@ -72,6 +72,12 @@ CREATE INDEX complaint_evidence_objects_case_created
 CREATE FUNCTION protect_complaint_evidence_object() RETURNS trigger
 LANGUAGE plpgsql AS $function$
 BEGIN
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.scan_status <> 'pending' OR NEW.scanned_at IS NOT NULL THEN
+            RAISE EXCEPTION 'new complaint evidence must enter pending scan';
+        END IF;
+        RETURN NEW;
+    END IF;
     IF TG_OP = 'DELETE' THEN
         RAISE EXCEPTION 'complaint evidence metadata cannot be deleted outside an approved retention workflow';
     END IF;
@@ -83,7 +89,8 @@ BEGIN
        OR NEW.byte_size IS DISTINCT FROM OLD.byte_size
        OR NEW.captured_at IS DISTINCT FROM OLD.captured_at
        OR NEW.capture_metadata_ciphertext IS DISTINCT FROM OLD.capture_metadata_ciphertext
-       OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+       OR NEW.created_at IS DISTINCT FROM OLD.created_at
+       OR (OLD.scan_status <> 'pending' AND NEW.scanned_at IS DISTINCT FROM OLD.scanned_at) THEN
         RAISE EXCEPTION 'complaint evidence identity and integrity metadata are immutable';
     END IF;
     IF NEW.scan_status IS DISTINCT FROM OLD.scan_status AND NOT (
@@ -97,7 +104,7 @@ END;
 $function$;
 
 CREATE TRIGGER complaint_evidence_objects_protected
-    BEFORE UPDATE OR DELETE ON complaint_evidence_objects
+    BEFORE INSERT OR UPDATE OR DELETE ON complaint_evidence_objects
     FOR EACH ROW EXECUTE FUNCTION protect_complaint_evidence_object();
 
 COMMENT ON TABLE complaint_evidence_objects IS
