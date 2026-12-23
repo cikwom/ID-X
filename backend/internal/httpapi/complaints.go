@@ -250,11 +250,13 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 			unit_vehicle_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed, narrative_ciphertext, encryption_key_version
 		) VALUES (
 			$1::uuid, $2, $3, $4, $5::uuid, $6, $7, $8::uuid, $9, $10, $11,
-			$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22
+			$12, $13, $14, $15, $16, $17, $18, $19, $20, $21, $22,
+			$23, $24, $25, $26, $27, $28, $29
 		)
 	`, complaintID, referenceHash[:], referenceHint, input.ReporterMode,
 		agencyID, input.AgencyUnknown, agencyLabelCiphertext, jurisdictionID,
 		input.LocationType, landmarkCiphertext, locationDetailsCiphertext, encounterDate, approximateTime,
+		incidentLocationCiphertext, input.LocationCaptureMethod, locationAccuracy, locationCapturedAt, input.IncidentTimezone, input.IncidentTimePrecision, input.IncidentTimeSource,
 		input.OfficerIdentificationStatus, officerNameCiphertext,
 		serviceNumberCiphertext, officerDescriptionCiphertext,
 		unitVehicleCiphertext, witnessDetailsCiphertext, input.WitnessDetails != "" && input.WitnessConsent, narrativeCiphertext, 1)
