@@ -26,7 +26,19 @@ type complaintReporterContact struct {
 	PreferredContact string `json:"preferred_contact"`
 }
 
+type incidentLocationInput struct {
+	Latitude float64 `json:"latitude"`
+	Longitude float64 `json:"longitude"`
+	AccuracyM *float64 `json:"accuracy_m"`
+	CapturedAt string `json:"captured_at"`
+}
+
 type complaintSubmissionRequest struct {
+	IncidentLocation *incidentLocationInput `json:"incident_location"`
+	LocationCaptureMethod string `json:"location_capture_method"`
+	IncidentTimezone string `json:"incident_timezone"`
+	IncidentTimePrecision string `json:"incident_time_precision"`
+	IncidentTimeSource string `json:"incident_time_source"`
 	ReporterMode                string                   `json:"reporter_mode"`
 	AgencyID                    string                   `json:"agency_id"`
 	AgencyUnknown               bool                     `json:"agency_unknown"`
@@ -131,6 +143,31 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		}
 		return s.complaintCipher.Encrypt(complaintID, field, value)
 	}
+	var incidentLocationCiphertext []byte
+	var locationAccuracy any
+	var locationCapturedAt any
+	if input.IncidentLocation != nil {
+		locationJSON, marshalErr := json.Marshal(input.IncidentLocation)
+		if marshalErr != nil {
+			writeError(w, http.StatusBadRequest, "invalid_complaint")
+			return
+		}
+		incidentLocationCiphertext, err = s.complaintCipher.Encrypt(complaintID, "incident_location", string(locationJSON))
+		if err != nil {
+			s.logger.Error("incident location encryption failed", "error", err)
+			writeError(w, http.StatusInternalServerError, "complaint_submission_failed")
+			return
+		}
+		if input.LocationCaptureMethod == "device_gps" {
+			locationAccuracy = *input.IncidentLocation.AccuracyM
+			captured, parseErr := time.Parse(time.RFC3339, input.IncidentLocation.CapturedAt)
+			if parseErr != nil {
+				writeError(w, http.StatusBadRequest, "invalid_complaint")
+				return
+			}
+			locationCapturedAt = captured
+		}
+	}
 	agencyLabelCiphertext, err := encryptOptional("agency_label", input.AgencyOther)
 	if err != nil {
 		s.logger.Error("complaint field encryption failed", "field", "agency_label", "error", err)
@@ -207,7 +244,7 @@ func (s *Server) submitComplaint(w http.ResponseWriter, r *http.Request) {
 		INSERT INTO complaints (
 			id, case_reference_hash, case_reference_hint, reporter_mode,
 			agency_id, agency_unknown, agency_label_ciphertext, jurisdiction_id,
-			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,
+			location_type, landmark_ciphertext, location_details_ciphertext, encounter_date, approximate_time,\n\t\t\tincident_location_ciphertext, location_capture_method, location_accuracy_m, location_captured_at, incident_timezone, incident_time_precision, incident_time_source,
 			officer_identification_status, officer_name_ciphertext,
 			service_number_ciphertext, officer_description_ciphertext,
 			unit_vehicle_details_ciphertext, witness_details_ciphertext, witness_consent_confirmed, narrative_ciphertext, encryption_key_version
@@ -369,9 +406,17 @@ func (input *complaintSubmissionRequest) normalise() {
 	input.AgencyOther = strings.TrimSpace(input.AgencyOther)
 	input.JurisdictionID = strings.TrimSpace(input.JurisdictionID)
 	input.LocationType = strings.TrimSpace(strings.ToLower(input.LocationType))
+	input.LocationCaptureMethod = strings.TrimSpace(strings.ToLower(input.LocationCaptureMethod))
+	input.IncidentTimezone = strings.TrimSpace(input.IncidentTimezone)
+	input.IncidentTimePrecision = strings.TrimSpace(strings.ToLower(input.IncidentTimePrecision))
+	input.IncidentTimeSource = strings.TrimSpace(strings.ToLower(input.IncidentTimeSource))
 	input.Landmark = strings.TrimSpace(input.Landmark)
 	input.LocationDetails = strings.TrimSpace(input.LocationDetails)
 	input.EncounterDate = strings.TrimSpace(input.EncounterDate)
+	if input.IncidentTimezone == "" { input.IncidentTimezone = "Africa/Lagos" }
+	if input.LocationCaptureMethod == "" { input.LocationCaptureMethod = "unavailable" }
+	if input.IncidentTimePrecision == "" { input.IncidentTimePrecision = "unknown" }
+	if input.IncidentTimeSource == "" { input.IncidentTimeSource = "reporter" }
 	input.ApproximateTime = strings.TrimSpace(input.ApproximateTime)
 	input.OfficerIdentificationStatus = strings.TrimSpace(strings.ToLower(input.OfficerIdentificationStatus))
 	input.OfficerName = strings.TrimSpace(input.OfficerName)
@@ -386,6 +431,29 @@ func (input *complaintSubmissionRequest) normalise() {
 }
 
 func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool) {
+	if input.LocationCaptureMethod != "device_gps" && input.LocationCaptureMethod != "map_pin" && input.LocationCaptureMethod != "manually_described" && input.LocationCaptureMethod != "unavailable" {
+		return nil, nil, false
+	}
+	if input.IncidentTimePrecision != "exact" && input.IncidentTimePrecision != "approximate" && input.IncidentTimePrecision != "unknown" {
+		return nil, nil, false
+	}
+	if input.IncidentTimeSource != "reporter" && input.IncidentTimeSource != "device_clock" && input.IncidentTimeSource != "unknown" {
+		return nil, nil, false
+	}
+	if len(input.IncidentTimezone) > 80 { return nil, nil, false }
+	if _, err := time.LoadLocation(input.IncidentTimezone); err != nil { return nil, nil, false }
+	if input.IncidentLocation == nil {
+		if input.LocationCaptureMethod == "device_gps" || input.LocationCaptureMethod == "map_pin" { return nil, nil, false }
+	} else {
+		loc := input.IncidentLocation
+		if input.LocationCaptureMethod != "device_gps" && input.LocationCaptureMethod != "map_pin" { return nil, nil, false }
+		if math.IsNaN(loc.Latitude) || math.IsInf(loc.Latitude, 0) || loc.Latitude < -90 || loc.Latitude > 90 ||
+			math.IsNaN(loc.Longitude) || math.IsInf(loc.Longitude, 0) || loc.Longitude < -180 || loc.Longitude > 180 { return nil, nil, false }
+		if input.LocationCaptureMethod == "device_gps" {
+			if loc.AccuracyM == nil || *loc.AccuracyM < 0 || *loc.AccuracyM > 100000 || math.IsNaN(*loc.AccuracyM) || math.IsInf(*loc.AccuracyM, 0) { return nil, nil, false }
+			if _, err := time.Parse(time.RFC3339, loc.CapturedAt); err != nil { return nil, nil, false }
+		} else if loc.AccuracyM != nil || loc.CapturedAt != "" { return nil, nil, false }
+	}
 	if input.ReporterMode != "anonymous" && input.ReporterMode != "confidential" {
 		return nil, nil, false
 	}
@@ -450,6 +518,8 @@ func (input complaintSubmissionRequest) validate() (*time.Time, *time.Time, bool
 		}
 	}
 
+	if input.IncidentTimePrecision == "unknown" && (input.EncounterDate != "" || input.ApproximateTime != "") { return nil, nil, false }
+	if input.IncidentTimePrecision != "unknown" && input.EncounterDate == "" { return nil, nil, false }
 	var encounterDate *time.Time
 	if input.EncounterDate != "" {
 		parsed, err := time.Parse("2006-01-02", input.EncounterDate)
