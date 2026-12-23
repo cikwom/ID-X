@@ -201,3 +201,12 @@ The interface does not show coordinates in public status, does not add a map-pin
 The public report form supports manually entering or correcting latitude and longitude after an optional GPS capture. A manually set point is submitted with `location_capture_method: map_pin`; GPS accuracy and capture-time metadata are not falsely carried over to a manually corrected point. The interface validates latitude (-90 to 90) and longitude (-180 to 180), labels the point as manually supplied rather than GPS-verified, and permits the reporter to clear it.
 
 This deliberately does not embed a third-party basemap or tile service. Exact incident coordinates are sensitive; a hosted map can disclose approximate location through tile requests and browser/network metadata. A visual map and drag-to-place interaction remain deferred until the provider, tile policy, data disclosure, and privacy implications have been reviewed. The coordinate fields remain optional; landmark/road descriptions continue to work without coordinates.
+
+
+## Local evidence capture preview (no upload)
+
+The report form now offers separate user-initiated photo capture, video capture, and file-picker controls. The browser may open its camera or file chooser only after the corresponding button is pressed. Selected JPEG, PNG, WebP, HEIC, MP4, WebM, and PDF files are validated for a maximum of five items and a combined local-preview size of 100 MiB. Image/video previews use temporary browser object URLs, which are revoked when a file is removed, the form resets, or the page unloads. PDF files are listed by name and size.
+
+**This is not evidence submission.** Files remain in browser memory only, are not included in the complaint JSON, are not uploaded, and are not saved by ID-X. The UI explicitly warns reporters of this. The API and evidence manifest remain disconnected from file bytes. Browser MIME checks are convenience validation only and are not a security boundary.
+
+Before uploads can be enabled, implement private object storage, server-side content sniffing and size limits, malware scanning with current signatures, quarantine/rejection, encryption at rest, integrity verification, per-file access authorisation and audit, quotas, retention/deletion and backup/restore coverage. Keep intake disabled until the complete evidence path has passed security review.
