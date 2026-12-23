@@ -145,7 +145,7 @@ The front end is a static, mobile-responsive experience built with plain HTML, C
 - Encounter location, landmark, date/time, encrypted road/checkpoint/station details, optional officer/vehicle information, and consent-confirmed encrypted witness details.
 - Anonymous or confidential reporting. Confidential contact is stored separately and access is restricted/audited.
 - Private case reference displayed only after the API confirms acceptance, plus a status lookup that sends the reference in a JSON POST body.
-- Evidence uploads remain disabled; ID-X does not yet refer reports to agencies.
+- Evidence uploads remain disabled; migration 0010 adds only a private evidence manifest and encrypted incident-location provenance schema. Camera/GPS/map UI, object storage, upload handling, malware scanning and audited evidence retrieval remain to be implemented. ID-X does not yet refer reports to agencies.
 
 The public officer directory and complaint forms call the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured.
 
@@ -193,7 +193,7 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
 - [x] Add PostgreSQL-backed distributed rate limits for complaint submissions and case-status lookups, using short-lived HMAC fingerprints rather than raw IP addresses.
 - [x] Add the empty retention-policy registry, legal-hold protection, and data-subject request register without activating retention durations or automated deletion.
-- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, private evidence storage, and verified agency referral before live use.
+- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, private evidence storage, malware scanning, audited evidence retrieval, and verified agency referral before live use.\n- [ ] Complete incident capture UX: camera/photo/video selection, GPS permission and accuracy, map-pin correction, explicit incident date/time and timezone, and clear provenance labels.\n- [x] Add fail-closed database foundations for encrypted incident coordinates, GPS accuracy/capture provenance, incident-time precision/timezone, and private evidence-object manifests (migration 0010); this does not enable uploads.
 
 The anonymous path does not request contact details and does not create a confidential-contact row. It is not promised to be absolutely untraceable because infrastructure may process connection metadata. This implementation does not store raw IP addresses or create a hidden identity lookup. Complaint endpoint abuse protection now uses a dedicated 32-byte HMAC key and PostgreSQL-shared counters; only HMAC fingerprints are stored, with a 30-minute expiry, and direct peer addresses are used (forwarded headers are ignored). Submission is limited to 5 requests per 15-minute window and status lookup to 30 per 15-minute window per pseudonymous network fingerprint. Behind a reverse proxy, clients may share the proxy's limit until trusted-proxy handling is separately designed and configured. See [the complaint intake design](docs/complaint-intake-design.md).
 
