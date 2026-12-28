@@ -107,8 +107,8 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION is required with an evidence keyring")
 		}
 		var encodedKeys map[string]string
-		if err := json.Unmarshal([]byte(keyringValue), &encodedKeys); err != nil || len(encodedKeys) == 0 {
-			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEYS must be a JSON object mapping positive versions to base64 32-byte keys")
+		if err := json.Unmarshal([]byte(keyringValue), &encodedKeys); err != nil || len(encodedKeys) == 0 || len(encodedKeys) > 32 {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEYS must be a JSON object mapping 1 to 32 positive versions to base64 32-byte keys")
 		}
 		for versionText, encodedKey := range encodedKeys {
 			parsed, err := strconv.ParseUint(versionText, 10, 32)
