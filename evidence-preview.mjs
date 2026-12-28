@@ -65,6 +65,8 @@ if (typeof document !== "undefined") {
     let selectedFiles = [];
     let previewUrls = [];
 
+    let preserveNextReset = false;
+
     function clearPreviews() {
       for (const url of previewUrls) URL.revokeObjectURL(url);
       previewUrls = [];
@@ -130,7 +132,54 @@ if (typeof document !== "undefined") {
     for (const input of [photoInput, videoInput, pickerInput]) {
       input.addEventListener("change", () => addFiles(input));
     }
-    form.addEventListener("reset", () => queueMicrotask(clearPreviews));
+    async function uploadSelectedEvidence(caseReference) {
+      if (!caseReference || !/^IDX-[A-Za-z0-9_-]{32}$/.test(caseReference)) {
+        throw new Error("A valid accepted case reference is required before evidence can be uploaded.");
+      }
+      if (!selectedFiles.length) return {uploaded: 0, remaining: 0};
+      const pendingFiles = [...selectedFiles];
+      let uploaded = 0;
+      const messages = [];
+      for (const file of pendingFiles) {
+        const body = new FormData();
+        body.append("case_reference", caseReference);
+        body.append("file", file, file.name);
+        try {
+          const response = await fetch("/api/v1/complaints/evidence", {
+            method: "POST", body, credentials: "same-origin", cache: "no-store",
+            headers: {Accept: "application/json"}
+          });
+          const result = await response.json().catch(() => ({}));
+          if (!response.ok && response.status !== 422) {
+            messages.push(file.name + ": " + (result.error || "upload failed") + ".");
+            continue;
+          }
+          const scan = result.scan_status || "pending";
+          messages.push(file.name + ": " + scan.replaceAll("_", " ") + ".");
+          selectedFiles = selectedFiles.filter(item => item !== file);
+          uploaded++;
+        } catch {
+          messages.push(file.name + ": network error; kept on this device for retry.");
+        }
+      }
+      renderPreviews();
+      const remaining = selectedFiles.length;
+      status.textContent = messages.join(" ") + (remaining
+        ? " " + remaining + " file(s) remain on this device and can be retried below."
+        : " All selected files have been received by the secure evidence service.");
+      return {uploaded, remaining, messages};
+    }
+
+    window.IDXEvidence = {
+      hasFiles: () => selectedFiles.length > 0,
+      upload: uploadSelectedEvidence,
+      preserveOnNextReset: () => { preserveNextReset = true; }
+    };
+
+    form.addEventListener("reset", () => queueMicrotask(() => {
+      if (preserveNextReset) { preserveNextReset = false; return; }
+      clearPreviews();
+    }));
     window.addEventListener("beforeunload", () => {
       for (const url of previewUrls) URL.revokeObjectURL(url);
     });
