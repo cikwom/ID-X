@@ -103,6 +103,13 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if evidenceKeyVersionColumnCount != 1 {
 		t.Fatalf("expected required evidence encryption key version column, got %d", evidenceKeyVersionColumnCount)
 	}
+	var evidenceKeyVersionGuard int
+	if err := db.QueryRowContext(ctx, "SELECT position('NEW.encryption_key_version' IN pg_get_functiondef('protect_complaint_evidence_object()'::regprocedure))").Scan(&evidenceKeyVersionGuard); err != nil {
+		t.Fatalf("verify evidence encryption key version immutability guard: %v", err)
+	}
+	if evidenceKeyVersionGuard == 0 {
+		t.Fatal("evidence encryption key version must be immutable in the database guard")
+	}
 
 
 	var agencyCount, enabledCount int
