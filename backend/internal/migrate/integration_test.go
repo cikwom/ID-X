@@ -56,8 +56,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 11 {
-		t.Fatalf("expected eleven applied migrations, got %d", migrationCount)
+	if migrationCount != 12 {
+		t.Fatalf("expected twelve applied migrations, got %d", migrationCount)
 	}
 	var retentionPolicyCount, activeRetentionPolicyCount int
 	if err := db.QueryRowContext(ctx, `
@@ -113,6 +113,27 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	if evidenceKeyVersionGuard == 0 {
 		t.Fatal("evidence encryption key version must be immutable in the database guard")
+	}
+	var retryColumnCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'complaint_evidence_objects' AND column_name IN ('scan_attempt_count', 'last_scan_attempt_at', 'next_scan_at', 'last_scan_error_code')").Scan(&retryColumnCount); err != nil {
+		t.Fatalf("verify evidence scan retry columns: %v", err)
+	}
+	if retryColumnCount != 4 {
+		t.Fatalf("expected four evidence scan retry columns, got %d", retryColumnCount)
+	}
+	var retryIndexCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM pg_indexes WHERE schemaname = current_schema() AND indexname = 'complaint_evidence_pending_scan_idx'").Scan(&retryIndexCount); err != nil {
+		t.Fatalf("verify pending evidence retry index: %v", err)
+	}
+	if retryIndexCount != 1 {
+		t.Fatalf("expected pending evidence retry index, got %d", retryIndexCount)
+	}
+	var retryGuard int
+	if err := db.QueryRowContext(ctx, "SELECT position('NEW.scan_attempt_count' IN pg_get_functiondef('protect_complaint_evidence_object()'::regprocedure))").Scan(&retryGuard); err != nil {
+		t.Fatalf("verify evidence scan retry metadata guard: %v", err)
+	}
+	if retryGuard == 0 {
+		t.Fatal("evidence scan retry metadata must be guarded by the database trigger")
 	}
 
 
