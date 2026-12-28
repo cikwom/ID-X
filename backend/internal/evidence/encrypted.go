@@ -337,3 +337,5 @@ func (r *encryptedEvidenceReader) verifyFooter() error {
 	r.done = true
 	return nil
 }
+
+func (s *EncryptedStore) encryptedEvidenceStore() {}
