@@ -806,6 +806,75 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatal("retention review history must reject deletion")
 	}
 
+	// A synthetic approved policy is used only in this disposable test database.
+	// Candidate previews exclude cases protected by active legal holds and still
+	// report zero purgeable records because no deletion workflow exists.
+	var platformAdminID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM admin_users WHERE email = 'platform.admin@example.test'").Scan(&platformAdminID); err != nil {
+		t.Fatal(err)
+	}
+	approvalHash := sha256.Sum256([]byte("synthetic-test-only-retention-approval"))
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO complaint_retention_policies
+			(data_category, policy_version, retention_days, legal_basis_code, approval_reference_hash,
+			 approved_by_admin_user_id, approved_at, effective_from, is_active)
+		VALUES ('complaint_content', 1, 1, 'test_only', $1, $2::uuid,
+		        now(), now() - interval '2 days', TRUE)
+	`, approvalHash[:], platformAdminID); err != nil {
+		t.Fatalf("insert synthetic test retention policy: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaints SET created_at = now() - interval '10 days' WHERE case_reference_hash = $1", anonymousHash[:]); err != nil {
+		t.Fatal(err)
+	}
+	var confidentialID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM complaints WHERE case_reference_hash = $1", confidentialHash[:]).Scan(&confidentialID); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO complaint_legal_holds (complaint_id, reason_code, placed_by_admin_user_id)
+		VALUES ($1::uuid, 'active_investigation', $2::uuid)
+	`, confidentialID, platformAdminID); err != nil {
+		t.Fatalf("place synthetic active legal hold: %v", err)
+	}
+	secondRetentionDryRun := httptest.NewRecorder()
+	adminAPI.ServeHTTP(secondRetentionDryRun, adminRequest(http.MethodPost, "/api/v1/admin/retention/dry-run", nil, platformSession, platformCSRF))
+	if secondRetentionDryRun.Code != http.StatusOK {
+		t.Fatalf("retention dry-run with an approved test policy returned %d: %s", secondRetentionDryRun.Code, secondRetentionDryRun.Body.String())
+	}
+	var heldPreview struct {
+		Data struct {
+			ActiveLegalHoldCount int64 `json:"active_legal_hold_count"`
+			DeletionPerformed bool `json:"deletion_performed"`
+			Categories []struct {
+				Category string `json:"category"`
+				CandidateCount int64 `json:"candidate_count"`
+				PurgeableCount int64 `json:"purgeable_count"`
+			} `json:"categories"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(secondRetentionDryRun.Body.Bytes(), &heldPreview); err != nil {
+		t.Fatal(err)
+	}
+	var complaintCandidates int64 = -1
+	for _, category := range heldPreview.Data.Categories {
+		if category.Category == "complaint_content" {
+			complaintCandidates = category.CandidateCount
+			if category.PurgeableCount != 0 {
+				t.Fatalf("dry-run must never mark records purgeable: %+v", category)
+			}
+		}
+	}
+	if complaintCandidates != 1 || heldPreview.Data.ActiveLegalHoldCount != 1 || heldPreview.Data.DeletionPerformed {
+		t.Fatalf("dry-run must count only the unheld old complaint and never delete it: %+v", heldPreview.Data)
+	}
+	var retainedComplaintCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaints").Scan(&retainedComplaintCount); err != nil {
+		t.Fatal(err)
+	}
+	if retainedComplaintCount < 2 {
+		t.Fatalf("dry-run unexpectedly removed complaint records: %d", retainedComplaintCount)
+	}
+
 	queueResponse := httptest.NewRecorder()
 	adminAPI.ServeHTTP(queueResponse, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, caseSession, caseCSRF))
 	if queueResponse.Code != http.StatusOK {
