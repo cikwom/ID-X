@@ -540,6 +540,10 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if unsupportedResponse.Code != http.StatusUnsupportedMediaType {
 		t.Fatalf("unsupported evidence content should be rejected, got %d: %s", unsupportedResponse.Code, unsupportedResponse.Body.String())
 	}
+	emptyResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "empty.pdf", nil)
+	if emptyResponse.Code != http.StatusBadRequest {
+		t.Fatalf("empty evidence file should be rejected, got %d: %s", emptyResponse.Code, emptyResponse.Body.String())
+	}
 
 	statusLookupBody, _ := json.Marshal(map[string]string{"case_reference": anonymousResult.CaseReference})
 	statusResponse := httptest.NewRecorder()
