@@ -18,6 +18,9 @@ import (
 
 const maxEvidenceKeyVersion = uint32(1<<31 - 1)
 
+var ErrEvidenceKeyVersionUnavailable = errors.New("evidence encryption key version is unavailable")
+var ErrEvidenceKeyVersionMismatch = errors.New("evidence encryption key version does not match manifest")
+
 var encryptedEvidenceMagic = []byte("IDXEVID1")
 
 const encryptedFooterMarker uint32 = ^uint32(0)
@@ -150,12 +153,12 @@ func (s *EncryptedStore) openVersion(ctx context.Context, objectKey string, expe
 	version := binary.BigEndian.Uint32(header[len(encryptedEvidenceMagic):])
 	if expectedVersion != 0 && version != expectedVersion {
 		_ = source.Close()
-		return nil, errors.New("evidence encryption key version does not match manifest")
+		return nil, fmt.Errorf("%w", ErrEvidenceKeyVersionMismatch)
 	}
 	key, ok := s.keys[version]
 	if !ok {
 		_ = source.Close()
-		return nil, fmt.Errorf("evidence encryption key version %d is unavailable", version)
+		return nil, fmt.Errorf("%w: %d", ErrEvidenceKeyVersionUnavailable, version)
 	}
 	block, err := aes.NewCipher(key)
 	if err != nil {
