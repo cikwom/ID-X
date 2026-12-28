@@ -85,11 +85,11 @@ func Load() (Config, error) {
 	versionValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION"))
 	var evidenceEncryptionKeyVersion uint64
 	if versionValue != "" {
-		parsed, err := strconv.ParseUint(versionValue, 10, 32)
-		if err != nil || parsed == 0 {
-			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive 32-bit integer")
+		parsed, err := strconv.ParseInt(versionValue, 10, 32)
+		if err != nil || parsed <= 0 {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive signed 32-bit integer")
 		}
-		evidenceEncryptionKeyVersion = parsed
+		evidenceEncryptionKeyVersion = uint64(parsed)
 	} else if len(evidenceEncryptionKey) > 0 && !evidenceStorageEnabled {
 		evidenceEncryptionKeyVersion = 1
 	}
