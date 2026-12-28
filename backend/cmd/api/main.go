@@ -38,13 +38,15 @@ func main() {
 		var quarantineRaw, cleanRaw evidence.RawObjectStore
 		switch cfg.EvidenceStorageBackend {
 		case "s3":
+			storageContext, cancelStorageContext := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancelStorageContext()
 			var storageErr error
-			quarantineRaw, storageErr = evidence.NewS3RawStore(context.Background(), cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3QuarantineBucket, "quarantine", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
+			quarantineRaw, storageErr = evidence.NewS3RawStore(storageContext, cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3QuarantineBucket, "quarantine", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
 			if storageErr != nil {
 				logger.Error("evidence quarantine S3 configuration failed", "error", storageErr)
 				os.Exit(1)
 			}
-			cleanRaw, storageErr = evidence.NewS3RawStore(context.Background(), cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3CleanBucket, "clean", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
+			cleanRaw, storageErr = evidence.NewS3RawStore(storageContext, cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3CleanBucket, "clean", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
 			if storageErr != nil {
 				logger.Error("evidence clean S3 configuration failed", "error", storageErr)
 				os.Exit(1)
