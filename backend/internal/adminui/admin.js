@@ -18,6 +18,7 @@ const complaintContactStatus = document.querySelector("#complaint-contact-status
 const complaintContactResult = document.querySelector("#complaint-contact-result");
 const complaintAuditPanel = document.querySelector("#complaint-audit-panel");
 const complaintAuditContent = document.querySelector("#complaint-audit-content");
+const complaintEvidenceContent = document.querySelector("#complaint-evidence-content");
 let currentComplaintID = "";
 
 const roles = {
@@ -212,12 +213,15 @@ function clearComplaintPanels() {
   complaintDetailPanel.hidden = true;
   complaintContactPanel.hidden = true;
   complaintAuditPanel.hidden = true;
+  const evidencePanel = document.querySelector("#complaint-evidence-panel");
+  if (evidencePanel) evidencePanel.hidden = true;
   complaintDetailContent.replaceChildren();
   complaintContactResult.replaceChildren();
   complaintContactResult.hidden = true;
   complaintContactForm.reset();
   complaintContactStatus.textContent = "";
   complaintAuditContent.replaceChildren();
+  if (complaintEvidenceContent) complaintEvidenceContent.replaceChildren();
 }
 function complaintActionButton(label, className, action) {
   const button = document.createElement("button");
@@ -270,6 +274,69 @@ function renderComplaintQueue(items) {
     }
     card.append(info, actions);
     complaintQueueList.append(card);
+  }
+}
+async function downloadComplaintEvidence(complaintID, item, button) {
+  if (!window.confirm("Download this clean, access-controlled evidence file? This access is recorded in the audit history.")) return;
+  button.disabled = true;
+  try {
+    const response = await fetch("/api/v1/admin/complaints/" + encodeURIComponent(complaintID) + "/evidence/" + encodeURIComponent(item.id), {
+      credentials: "same-origin", cache: "no-store", headers: {Accept: "*/*"}
+    });
+    if (!response.ok) {
+      const body = await response.json().catch(() => ({}));
+      if (response.status === 401) showLogin();
+      throw new Error(body.error || "Evidence download failed (" + response.status + ").");
+    }
+    const blob = await response.blob();
+    const extension = ({
+      "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/heic":"heic",
+      "video/mp4":"mp4", "video/webm":"webm", "application/pdf":"pdf"
+    })[item.media_type] || "bin";
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = "id-x-evidence-" + item.id.slice(0, 8) + "." + extension;
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  } catch (error) {
+    complaintEvidenceContent.textContent = error.message;
+  } finally {
+    button.disabled = false;
+  }
+}
+async function loadComplaintEvidence(id) {
+  const panel = document.querySelector("#complaint-evidence-panel");
+  if (!panel || !complaintEvidenceContent) return;
+  panel.hidden = false;
+  complaintEvidenceContent.textContent = "Loading evidence manifest…";
+  try {
+    const items = await api("/api/v1/admin/complaints/" + encodeURIComponent(id) + "/evidence");
+    complaintEvidenceContent.replaceChildren();
+    if (!Array.isArray(items) || items.length === 0) {
+      complaintEvidenceContent.textContent = "No evidence files are attached to this case.";
+      return;
+    }
+    for (const item of items) {
+      const card = document.createElement("article");
+      card.className = "evidence-admin-item";
+      appendText(card, "strong", item.media_type || "Evidence file");
+      appendText(card, "p", (Number(item.byte_size || 0) / (1024 * 1024)).toFixed(2) + " MiB · " + new Date(item.created_at).toLocaleString());
+      const state = String(item.scan_status || "unknown");
+      const stateLabel = state === "clean" ? "Clean — available for authorised download"
+        : state === "rejected" ? "Rejected — download blocked"
+        : "Pending malware scan — download blocked";
+      appendText(card, "p", stateLabel, "evidence-scan-state " + state);
+      if (state === "clean") {
+        const download = complaintActionButton("Download clean evidence", "button button-outline", () => downloadComplaintEvidence(id, item, download));
+        card.append(download);
+      }
+      complaintEvidenceContent.append(card);
+    }
+  } catch (error) {
+    complaintEvidenceContent.textContent = error.message;
   }
 }
 async function loadComplaintDetail(id) {
@@ -326,6 +393,7 @@ async function loadComplaintDetail(id) {
       complaintDetailContent.append(markReview);
       appendText(complaintDetailContent, "p", "This changes only the ID-X review status. It does not refer the report to an agency.", "muted");
     }
+    await loadComplaintEvidence(id);
   } catch (error) {
     complaintDetailContent.textContent = error.message;
   }

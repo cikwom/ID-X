@@ -282,8 +282,44 @@ function showAcceptedReport(reference) {
       copyStatus.textContent = "Copy is unavailable here. Select the reference above and copy it manually.";
     }
   });
-  formResult.append(heading, message, code, copy, copyStatus);
+  const evidenceUploadStatus = document.createElement("p");
+  evidenceUploadStatus.className = "form-status";
+  evidenceUploadStatus.setAttribute("role", "status");
+  evidenceUploadStatus.textContent = window.IDXEvidence?.hasFiles()
+    ? "Sending your selected evidence to the secure, malware-scanned service…"
+    : "No evidence files were selected.";
+  const retryUpload = document.createElement("button");
+  retryUpload.type = "button";
+  retryUpload.className = "button button-outline";
+  retryUpload.textContent = "Retry remaining evidence uploads";
+  retryUpload.hidden = true;
+  const uploadEvidence = async () => {
+    if (!window.IDXEvidence?.hasFiles()) {
+      retryUpload.hidden = true;
+      evidenceUploadStatus.textContent = "No evidence files were selected.";
+      return {remaining: 0};
+    }
+    retryUpload.disabled = true;
+    evidenceUploadStatus.textContent = "Uploading evidence securely. Files remain private and unavailable until malware scanning completes.";
+    try {
+      const result = await window.IDXEvidence.upload(reference);
+      retryUpload.hidden = result.remaining === 0;
+      evidenceUploadStatus.textContent = result.remaining
+        ? result.messages.join(" ") + " Select retry to send the remaining files."
+        : result.messages.join(" ") + " Evidence receipt is complete; files remain unavailable until the server marks them clean.";
+      return result;
+    } catch (error) {
+      retryUpload.hidden = false;
+      evidenceUploadStatus.textContent = error.message + " Your remaining files are still only on this device.";
+      return {remaining: 1};
+    } finally {
+      retryUpload.disabled = false;
+    }
+  };
+  retryUpload.addEventListener("click", uploadEvidence);
+  formResult.append(heading, message, code, copy, copyStatus, evidenceUploadStatus, retryUpload);
   formResult.scrollIntoView({behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth",block:"center"});
+  return uploadEvidence;
 }
 
 form.addEventListener("submit", async event => {
@@ -302,7 +338,9 @@ form.addEventListener("submit", async event => {
       body: JSON.stringify(buildComplaintPayload(new FormData(form)))
     });
     if (!result.case_reference) throw new Error("submission_response_incomplete");
-    showAcceptedReport(result.case_reference);
+    const uploadEvidence = showAcceptedReport(result.case_reference);
+    const uploadResult = await uploadEvidence();
+    if (uploadResult.remaining > 0) window.IDXEvidence?.preserveOnNextReset();
     form.reset();
     capturedIncidentLocation = null;
     selectedLocationCaptureMethod = "unavailable";
