@@ -225,7 +225,7 @@ func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Proces
 			_ = rows.Close()
 			return
 		}
-		if keyVersion <= 0 || keyVersion > int64(^uint32(0)) || len(digest) != len(item.Info.SHA256) {
+		if keyVersion <= 0 || keyVersion > int64(maxEvidenceKeyVersion) || len(digest) != len(item.Info.SHA256) {
 			logger.Error("pending evidence manifest metadata has invalid key version or digest", "evidence_id", item.ID)
 			continue
 		}
