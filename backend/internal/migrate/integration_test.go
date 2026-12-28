@@ -1074,9 +1074,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 
 	// Startup must accept every live manifest version and reject a missing key.
 	_, quarantineRaw, cleanRaw := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{clean:true})
+	keyOne := []byte("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	keyTwo := []byte("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
 	oldKey := []byte("0123456789abcdef0123456789ABCDEF")
 	newKey := []byte("FEDCBA9876543210fedcba9876543210")
-	keyring := map[uint32][]byte{3:oldKey, 4:newKey}
+	keyring := map[uint32][]byte{1:keyOne, 2:keyTwo, 3:oldKey, 4:newKey}
 	quarantineStore, err := evidence.NewEncryptedStoreWithKeyring(quarantineRaw, keyring, 4)
 	if err != nil { t.Fatal(err) }
 	cleanStore, err := evidence.NewEncryptedStoreWithKeyring(cleanRaw, keyring, 4)
