@@ -178,3 +178,29 @@ func TestEvidenceStorageRejectsInvalidKeyAndVersion(t *testing.T) {
 		}
 	}
 }
+
+
+func TestEvidenceEncryptionKeyMustBeSeparateFromOtherSecrets(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "false")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "1")
+	evidenceKey := make([]byte, 32)
+	complaintKey := make([]byte, 32)
+	rateLimitKey := make([]byte, 32)
+	for i := range evidenceKey {
+		evidenceKey[i] = byte(i + 10)
+		complaintKey[i] = byte(i + 40)
+		rateLimitKey[i] = byte(i + 70)
+	}
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(evidenceKey))
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(evidenceKey))
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", base64.StdEncoding.EncodeToString(rateLimitKey))
+	if _, err := Load(); err == nil {
+		t.Fatal("evidence encryption key must not reuse complaint encryption key")
+	}
+	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(complaintKey))
+	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", base64.StdEncoding.EncodeToString(evidenceKey))
+	if _, err := Load(); err == nil {
+		t.Fatal("evidence encryption key must not reuse rate-limit HMAC key")
+	}
+}
