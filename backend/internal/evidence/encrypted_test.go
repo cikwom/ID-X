@@ -132,3 +132,13 @@ func TestEncryptedStoreRejectsTruncatedAuthenticatedFooter(t *testing.T) {
 		t.Fatal("truncated evidence should not be accepted as a complete object")
 	}
 }
+
+
+func newTestEncryptedStore(t *testing.T, root string) (*EncryptedStore, *FileStore) {
+	t.Helper()
+	raw, err := NewFileStore(root)
+	if err != nil { t.Fatal(err) }
+	store, err := NewEncryptedStore(raw, testEvidenceKey(), 1)
+	if err != nil { t.Fatal(err) }
+	return store, raw
+}
