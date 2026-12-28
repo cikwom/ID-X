@@ -222,3 +222,21 @@ func TestEncryptedStoreCopiesCiphertextWithoutChangingKeyVersion(t *testing.T) {
 	_ = reader.Close()
 	if err != nil || !bytes.Equal(actual, payload) { t.Fatalf("copied object did not decrypt: %v", err) }
 }
+
+
+func TestEncryptedStoreRejectsKeyringRollbackAndDuplicateKeys(t *testing.T) {
+	raw, err := NewFileStore(filepath.Join(t.TempDir(), "invalid-keyring"))
+	if err != nil { t.Fatal(err) }
+	first := testEvidenceKey()
+	second := append([]byte(nil), first...)
+	second[0] ^= 0x44
+	if _, err := NewEncryptedStoreWithKeyring(raw, map[uint32][]byte{1:first, 2:second}, 1); err == nil {
+		t.Fatal("active key version lower than the highest configured version must be rejected")
+	}
+	if _, err := NewEncryptedStoreWithKeyring(raw, map[uint32][]byte{1:first, 2:first}, 2); err == nil {
+		t.Fatal("duplicate key material across versions must be rejected")
+	}
+	if _, err := NewEncryptedStoreWithKeyring(raw, map[uint32][]byte{1:first}, 2); err == nil {
+		t.Fatal("missing active key version must be rejected")
+	}
+}
