@@ -2,7 +2,7 @@
 
 ## Configuration
 
-The API accepts either the legacy single-key configuration or a versioned keyring.
+The API accepts either the legacy single-key configuration or a versioned keyring with 1 to 32 distinct versions.
 
 Keyring mode uses:
 
@@ -47,7 +47,7 @@ Set `ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION=2` for this example. Store the 
 - Retry workers select pending evidence for every key version present in both quarantine and clean keyrings.
 - Quarantine-to-clean promotion copies ciphertext without decrypting/re-encrypting it; the manifest version therefore remains unchanged.
 - If a referenced key is missing or mismatched, opening, downloading, retrying, or promotion fails closed. There is no plaintext fallback.
-- The active version must be the highest configured version to prevent an accidental downgrade.
+- The active version must be the highest configured version to prevent an accidental downgrade. Startup also checks every distinct live manifest version against the configured keyring and refuses to start if any required key is missing.
 
 ## Limitations and release gates
 
