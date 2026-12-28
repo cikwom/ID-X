@@ -196,20 +196,3 @@ func TestS3RawStoreRejectsBucketWithoutVersioning(t *testing.T) {
 		t.Fatal("S3 evidence bucket without enabled versioning must be rejected")
 	}
 }
-
-
-func TestS3RawStoreRejectsBucketWithoutVersioning(t *testing.T) {
-	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		if r.Method == http.MethodHead { w.WriteHeader(http.StatusOK); return }
-		if r.Method == http.MethodGet && r.URL.Query().Has("versioning") {
-			w.Header().Set("Content-Type", "application/xml")
-			_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Suspended</Status></VersioningConfiguration>`))
-			return
-		}
-		w.WriteHeader(http.StatusNotFound)
-	}))
-	defer server.Close()
-	if _, err := NewS3RawStore(context.Background(), server.URL, "us-east-1", "id-x-clean", "clean", "key", "secret"); err == nil {
-		t.Fatal("S3 evidence bucket without enabled versioning must be rejected")
-	}
-}
