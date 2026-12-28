@@ -17,6 +17,7 @@ import (
 	"time"
 
 	"github.com/cikwom/id-x/backend/internal/complaints"
+	"github.com/cikwom/id-x/backend/internal/evidence"
 )
 
 const (
@@ -32,6 +33,7 @@ type Server struct {
 	appOrigin   string
 	secureCookie bool
 	complaintCipher *complaints.Cipher
+	evidenceProcessor *evidence.Processor
 }
 
 type adminIdentity struct {
@@ -45,6 +47,10 @@ func New(db *sql.DB, logger *slog.Logger) http.Handler {
 }
 
 func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKey []byte) http.Handler {
+	return NewWithEvidenceProcessor(db, logger, encryptionKey, nil)
+}
+
+func NewWithEvidenceProcessor(db *sql.DB, logger *slog.Logger, encryptionKey []byte, processor *evidence.Processor) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -60,7 +66,7 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 			logger.Error("complaint encryption configuration invalid", "error", err)
 		}
 	}
-	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure, complaintCipher: complaintCipher}
+	s := &Server{db: db, logger: logger, appOrigin: strings.TrimRight(strings.TrimSpace(os.Getenv("APP_ORIGIN")), "/"), secureCookie: secure, complaintCipher: complaintCipher, evidenceProcessor: processor}
 	mux := http.NewServeMux()
 	mux.HandleFunc("POST /api/v1/admin/login", s.login)
 	mux.HandleFunc("POST /api/v1/admin/logout", s.logout)
@@ -87,6 +93,8 @@ func NewWithComplaintEncryptionKey(db *sql.DB, logger *slog.Logger, encryptionKe
 	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/status", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.updateComplaintStatus)))
 	mux.Handle("POST /api/v1/admin/complaints/{complaintID}/contact", s.withRoles([]string{"platform_admin", "privacy_officer"}, http.HandlerFunc(s.viewComplaintContact)))
 	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/audit", s.withRoles([]string{"platform_admin", "case_manager", "privacy_officer", "auditor"}, http.HandlerFunc(s.complaintAuditTrail)))
+	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/evidence", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.listComplaintEvidence)))
+	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/evidence/{evidenceID}", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.downloadComplaintEvidence)))
 	return securityHeaders(mux)
 }
 
