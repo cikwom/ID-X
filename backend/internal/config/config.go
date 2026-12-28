@@ -90,7 +90,7 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive 32-bit integer")
 		}
 		evidenceEncryptionKeyVersion = parsed
-	} else if len(evidenceEncryptionKey) > 0 {
+	} else if len(evidenceEncryptionKey) > 0 && !evidenceStorageEnabled {
 		evidenceEncryptionKeyVersion = 1
 	}
 	if evidenceStorageEnabled && len(evidenceEncryptionKey) != 32 {
