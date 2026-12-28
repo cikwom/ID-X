@@ -174,7 +174,7 @@ func TestEvidenceStorageRejectsInvalidKeyAndVersion(t *testing.T) {
 
 	key := make([]byte, 32)
 	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
-	for _, version := range []string{"0", "-1", "not-a-number", "4294967296"} {
+	for _, version := range []string{"0", "-1", "not-a-number", "2147483648", "4294967296"} {
 		t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", version)
 		if _, err := Load(); err == nil {
 			t.Fatalf("invalid evidence key version %q must be rejected", version)
