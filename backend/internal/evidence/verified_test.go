@@ -13,7 +13,7 @@ func TestOpenVerifiedTempFileAuthenticatesAndChecksManifestBeforeReturning(t *te
 	store, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
 	if err != nil { t.Fatal(err) }
 	payload := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("verified evidence"), 100)...)
-	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('b', 63), bytes.NewReader(payload), MaxEvidenceBytes)
+	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('b', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
 
 	file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('b', 63), info)
@@ -28,7 +28,7 @@ func TestOpenVerifiedTempFileRejectsManifestMismatch(t *testing.T) {
 	store, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
 	if err != nil { t.Fatal(err) }
 	payload := []byte("%PDF-1.7\nprivate evidence")
-	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('c', 63), bytes.NewReader(payload), MaxEvidenceBytes)
+	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('c', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
 	info.Size++
 	if file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('c', 63), info); err == nil {
