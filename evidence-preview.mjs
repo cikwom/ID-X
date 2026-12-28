@@ -242,16 +242,22 @@ if (typeof document !== "undefined") {
       takePhotoButton.hidden = true;
       startVideoButton.hidden = true;
       stopVideoButton.hidden = true;
+      photoButton.disabled = false;
+      videoButton.disabled = false;
     }
 
     async function openCamera(mode) {
       const requestId = ++cameraRequestId;
+      photoButton.disabled = true;
+      videoButton.disabled = true;
       cameraPanel.hidden = false;
       cameraStatus.textContent = "Requesting camera permission. Your camera is not accessed until this action.";
       takePhotoButton.hidden = mode !== "photo";
       startVideoButton.hidden = mode !== "video";
       stopVideoButton.hidden = true;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        photoButton.disabled = false;
+        videoButton.disabled = false;
         cameraPanel.hidden = true;
         status.textContent = "Live camera access requires HTTPS (or localhost) and a browser that supports camera access. Opening the device capture/file picker instead.";
         (mode === "photo" ? photoInput : videoInput).click();
@@ -296,6 +302,8 @@ if (typeof document !== "undefined") {
         cameraStatus.textContent = cameraErrorMessage(error);
         takePhotoButton.hidden = true;
         startVideoButton.hidden = true;
+        photoButton.disabled = false;
+        videoButton.disabled = false;
       }
     }
 
@@ -349,6 +357,9 @@ if (typeof document !== "undefined") {
           mediaRecorder = null;
           stopCameraTracks();
           cameraPanel.hidden = true;
+          photoButton.disabled = false;
+          videoButton.disabled = false;
+          stopVideoButton.hidden = true;
           if (blob.size) {
             const now = Date.now();
             addCapturedFile(new File([blob], "id-x-video-" + now + "." + extension, {type,lastModified:now}));
