@@ -26,7 +26,7 @@ func TestRetryQuarantinedPromotesPendingEvidenceAfterScannerRecovers(t *testing.
 	}
 
 	processor.Scanner = testScanner{clean: true}
-	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, result.Info)
+	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, result.Info, 1)
 	if err != nil || status != ScanClean {
 		t.Fatalf("expected retry to promote clean evidence, status=%q err=%v", status, err)
 	}
@@ -70,7 +70,7 @@ func TestRetryQuarantinedRejectsManifestIntegrityMismatch(t *testing.T) {
 	processor.Scanner = testScanner{clean: true}
 	wrong := result.Info
 	wrong.Size++
-	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, wrong)
+	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, wrong, 1)
 	if err == nil || status != ScanPending {
 		t.Fatalf("manifest mismatch must not be promoted, status=%q err=%v", status, err)
 	}
