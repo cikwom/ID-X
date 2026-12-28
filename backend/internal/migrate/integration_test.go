@@ -875,6 +875,35 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatalf("dry-run unexpectedly removed complaint records: %d", retainedComplaintCount)
 	}
 
+	// If the administrator audit sink fails, the review run itself must roll back.
+	if _, err := db.ExecContext(ctx, `
+		CREATE FUNCTION test_reject_retention_admin_audit() RETURNS trigger
+		LANGUAGE plpgsql AS $function$
+		BEGIN
+			IF NEW.action = 'complaint.retention.dry_run' THEN
+				RAISE EXCEPTION 'test retention audit sink unavailable';
+			END IF;
+			RETURN NEW;
+		END;
+		$function$
+	`); err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx, `
+		CREATE TRIGGER test_reject_retention_admin_audit
+		BEFORE INSERT ON admin_audit_events
+		FOR EACH ROW EXECUTE FUNCTION test_reject_retention_admin_audit()
+	`); err != nil { t.Fatal(err) }
+	failedRetentionRun := httptest.NewRecorder()
+	adminAPI.ServeHTTP(failedRetentionRun, adminRequest(http.MethodPost, "/api/v1/admin/retention/dry-run", nil, platformSession, platformCSRF))
+	if failedRetentionRun.Code != http.StatusInternalServerError {
+		t.Fatalf("retention audit failure must fail closed, got %d: %s", failedRetentionRun.Code, failedRetentionRun.Body.String())
+	}
+	if _, err := db.ExecContext(ctx, "DROP TRIGGER test_reject_retention_admin_audit ON admin_audit_events"); err != nil { t.Fatal(err) }
+	if _, err := db.ExecContext(ctx, "DROP FUNCTION test_reject_retention_admin_audit()"); err != nil { t.Fatal(err) }
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_retention_review_runs").Scan(&retentionRunCount); err != nil { t.Fatal(err) }
+	if retentionRunCount != 2 {
+		t.Fatalf("failed audit must roll back retention run; expected two successful runs, got %d", retentionRunCount)
+	}
+
 	queueResponse := httptest.NewRecorder()
 	adminAPI.ServeHTTP(queueResponse, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, caseSession, caseCSRF))
 	if queueResponse.Code != http.StatusOK {
