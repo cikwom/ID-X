@@ -106,3 +106,29 @@ func TestEncryptedStoreRejectsInvalidConfigurationAndUnsupportedFiles(t *testing
 		t.Fatalf("failed encryption must not leave a partial object: %v", err)
 	}
 }
+
+
+func TestEncryptedStoreRejectsTruncatedAuthenticatedFooter(t *testing.T) {
+	raw, err := NewFileStore(filepath.Join(t.TempDir(), "encrypted"))
+	if err != nil { t.Fatal(err) }
+	store, err := NewEncryptedStore(raw, testEvidenceKey(), 9)
+	if err != nil { t.Fatal(err) }
+	key, _ := NewObjectKey()
+	payload := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("footer integrity"), 300)...)
+	if _, err := store.Put(context.Background(), key, bytes.NewReader(payload), MaxEvidenceBytes); err != nil { t.Fatal(err) }
+	objectPath, _ := raw.objectPath(key)
+	stored, err := os.ReadFile(objectPath)
+	if err != nil { t.Fatal(err) }
+	if len(stored) < 2 { t.Fatal("encrypted object unexpectedly short") }
+	if err := os.WriteFile(objectPath, stored[:len(stored)-1], 0600); err != nil { t.Fatal(err) }
+	reader, err := store.Open(context.Background(), key)
+	if err != nil { t.Fatal(err) }
+	plaintext, readErr := io.ReadAll(reader)
+	_ = reader.Close()
+	if readErr == nil {
+		t.Fatal("truncated authenticated footer must be rejected")
+	}
+	if !bytes.Equal(plaintext, payload) {
+		t.Fatal("truncated evidence should not be accepted as a complete object")
+	}
+}
