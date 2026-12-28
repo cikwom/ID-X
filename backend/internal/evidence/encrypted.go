@@ -16,6 +16,8 @@ import (
 	"sort"
 )
 
+const maxEvidenceKeyVersion = uint32(1<<31 - 1)
+
 var encryptedEvidenceMagic = []byte("IDXEVID1")
 
 const encryptedFooterMarker uint32 = ^uint32(0)
@@ -40,7 +42,7 @@ func NewEncryptedStoreWithKeyring(store RawObjectStore, keys map[uint32][]byte, 
 	copied := make(map[uint32][]byte, len(keys))
 	var highestVersion uint32
 	for version, key := range keys {
-		if version == 0 || len(key) != 32 {
+		if version == 0 || version > maxEvidenceKeyVersion || len(key) != 32 {
 			return nil, errors.New("every evidence keyring entry must have a positive version and exactly 32 key bytes")
 		}
 		copied[version] = append([]byte(nil), key...)
