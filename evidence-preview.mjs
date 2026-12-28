@@ -237,6 +237,7 @@ if (typeof document !== "undefined") {
     }
 
     function handleCameraTrackEnded() {
+      cameraRequestId += 1;
       if (!cameraStream) return;
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
         discardCurrentRecording = true;
@@ -365,6 +366,8 @@ if (typeof document !== "undefined") {
     function startVideoRecording() {
       if (!cameraStream || typeof MediaRecorder === "undefined") {
         cameraStatus.textContent = "Video recording is not supported by this browser. Choose an existing video file instead.";
+        status.textContent = cameraStatus.textContent;
+        closeCamera();
         return;
       }
       try {
@@ -377,6 +380,7 @@ if (typeof document !== "undefined") {
         });
         mediaRecorder.addEventListener("error", () => {
           cameraStatus.textContent = "Video recording failed. The partial recording was not added; please try again.";
+          status.textContent = cameraStatus.textContent;
           recordingChunks = [];
           closeCamera();
         }, {once:true});
@@ -411,6 +415,8 @@ if (typeof document !== "undefined") {
         }, MAX_VIDEO_DURATION_MS);
       } catch {
         cameraStatus.textContent = "This browser could not start video recording. Choose an existing video file instead.";
+        status.textContent = cameraStatus.textContent;
+        closeCamera();
       }
     }
 
