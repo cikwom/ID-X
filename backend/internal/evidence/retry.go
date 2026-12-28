@@ -42,16 +42,24 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 		if cleanErr != nil {
 			return ScanPending, fmt.Errorf("pending evidence exists in neither quarantine nor clean storage: %w", cleanErr)
 		}
-		defer clean.Close()
 		if verifyErr := verifyEvidenceObject(clean, expected); verifyErr != nil {
+			_ = clean.Close()
 			return ScanPending, fmt.Errorf("verify previously promoted evidence: %w", verifyErr)
 		}
-		if _, err := clean.Seek(0, io.SeekStart); err != nil {
-			return ScanPending, fmt.Errorf("rewind previously promoted evidence for malware scan: %w", err)
+		if closeErr := clean.Close(); closeErr != nil {
+			return ScanPending, fmt.Errorf("close previously promoted evidence after integrity check: %w", closeErr)
+		}
+		clean, cleanErr = p.Clean.Open(ctx, objectKey)
+		if cleanErr != nil {
+			return ScanPending, fmt.Errorf("reopen previously promoted evidence for malware scan: %w", cleanErr)
 		}
 		cleanResult, scanErr := p.Scanner.Scan(ctx, clean)
+		closeErr := clean.Close()
 		if scanErr != nil {
 			return ScanPending, fmt.Errorf("re-scan previously promoted evidence: %w", scanErr)
+		}
+		if closeErr != nil {
+			return ScanPending, fmt.Errorf("close previously promoted evidence after malware scan: %w", closeErr)
 		}
 		if !cleanResult {
 			return ScanRejected, nil
