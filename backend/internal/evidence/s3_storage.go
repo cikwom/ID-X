@@ -63,6 +63,13 @@ func NewS3RawStore(ctx context.Context, endpoint, region, bucket, prefix, access
 	if _, err := client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(bucket)}); err != nil {
 		return nil, fmt.Errorf("verify private evidence bucket access: %w", err)
 	}
+	versioning, err := client.GetBucketVersioning(ctx, &s3.GetBucketVersioningInput{Bucket: aws.String(bucket)})
+	if err != nil {
+		return nil, fmt.Errorf("verify evidence bucket versioning: %w", err)
+	}
+	if string(versioning.Status) != "Enabled" {
+		return nil, errors.New("evidence bucket versioning must be enabled before the bucket can be used")
+	}
 	return store, nil
 }
 
