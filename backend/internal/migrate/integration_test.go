@@ -452,11 +452,12 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if cleanEvidenceResponse.Code != http.StatusCreated {
 		t.Fatalf("clean evidence upload returned %d: %s", cleanEvidenceResponse.Code, cleanEvidenceResponse.Body.String())
 	}
+	cleanEvidenceResponseBody := cleanEvidenceResponse.Body.String()
 	var cleanEvidenceResult struct {
 		EvidenceID string `json:"evidence_id"`
 		ScanStatus string `json:"scan_status"`
 	}
-	if err := json.NewDecoder(cleanEvidenceResponse.Body).Decode(&cleanEvidenceResult); err != nil { t.Fatal(err) }
+	if err := json.NewDecoder(strings.NewReader(cleanEvidenceResponseBody)).Decode(&cleanEvidenceResult); err != nil { t.Fatal(err) }
 	if cleanEvidenceResult.EvidenceID == "" || cleanEvidenceResult.ScanStatus != "clean" {
 		t.Fatalf("unexpected clean evidence response: %+v", cleanEvidenceResult)
 	}
@@ -483,7 +484,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := quarantineRaw.OpenRaw(ctx, storedObjectKey); !os.IsNotExist(err) {
 		t.Fatalf("clean evidence should no longer be in quarantine: %v", err)
 	}
-	if strings.Contains(cleanEvidenceResponse.Body.String(), storedObjectKey) || strings.Contains(cleanEvidenceResponse.Body.String(), anonymousResult.CaseReference) {
+	if strings.Contains(cleanEvidenceResponseBody, storedObjectKey) || strings.Contains(cleanEvidenceResponseBody, anonymousResult.CaseReference) {
 		t.Fatal("evidence upload response exposed a storage key or case reference")
 	}
 
