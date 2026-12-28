@@ -46,6 +46,34 @@ export function validateEvidenceFiles(files, existing = []) {
   return {valid: true, files: unique, message: unique.length + " file" + (unique.length === 1 ? "" : "s") + " selected for local preview only."};
 }
 
+export async function uploadEvidenceFiles(caseReference, files, fetchImpl = fetch) {
+  if (!caseReference || !/^IDX-[A-Za-z0-9_-]{32}$/.test(caseReference)) {
+    throw new Error("A valid accepted case reference is required before evidence can be uploaded.");
+  }
+  const results = [];
+  for (const file of Array.from(files || [])) {
+    const body = new FormData();
+    body.append("case_reference", caseReference);
+    body.append("file", file, file.name);
+    try {
+      const response = await fetchImpl("/api/v1/complaints/evidence", {
+        method: "POST", body, credentials: "same-origin", cache: "no-store",
+        headers: {Accept: "application/json"}
+      });
+      const result = await response.json().catch(() => ({}));
+      if (!response.ok && response.status !== 422) {
+        results.push({file, stored: false, message: file.name + ": " + (result.error || "upload failed") + "."});
+        continue;
+      }
+      const scanStatus = result.scan_status || "pending";
+      results.push({file, stored: true, scanStatus, message: file.name + ": " + scanStatus.replaceAll("_", " ") + "."});
+    } catch {
+      results.push({file, stored: false, message: file.name + ": network error; kept on this device for retry."});
+    }
+  }
+  return results;
+}
+
 function formatBytes(bytes) {
   if (bytes < 1024 * 1024) return Math.max(1, Math.round(bytes / 1024)) + " KB";
   return (bytes / (1024 * 1024)).toFixed(1) + " MB";
@@ -133,41 +161,17 @@ if (typeof document !== "undefined") {
       input.addEventListener("change", () => addFiles(input));
     }
     async function uploadSelectedEvidence(caseReference) {
-      if (!caseReference || !/^IDX-[A-Za-z0-9_-]{32}$/.test(caseReference)) {
-        throw new Error("A valid accepted case reference is required before evidence can be uploaded.");
-      }
-      if (!selectedFiles.length) return {uploaded: 0, remaining: 0};
-      const pendingFiles = [...selectedFiles];
-      let uploaded = 0;
-      const messages = [];
-      for (const file of pendingFiles) {
-        const body = new FormData();
-        body.append("case_reference", caseReference);
-        body.append("file", file, file.name);
-        try {
-          const response = await fetch("/api/v1/complaints/evidence", {
-            method: "POST", body, credentials: "same-origin", cache: "no-store",
-            headers: {Accept: "application/json"}
-          });
-          const result = await response.json().catch(() => ({}));
-          if (!response.ok && response.status !== 422) {
-            messages.push(file.name + ": " + (result.error || "upload failed") + ".");
-            continue;
-          }
-          const scan = result.scan_status || "pending";
-          messages.push(file.name + ": " + scan.replaceAll("_", " ") + ".");
-          selectedFiles = selectedFiles.filter(item => item !== file);
-          uploaded++;
-        } catch {
-          messages.push(file.name + ": network error; kept on this device for retry.");
-        }
-      }
+      if (!selectedFiles.length) return {uploaded: 0, remaining: 0, messages: []};
+      const results = await uploadEvidenceFiles(caseReference, selectedFiles);
+      const storedFiles = new Set(results.filter(result => result.stored).map(result => result.file));
+      selectedFiles = selectedFiles.filter(file => !storedFiles.has(file));
       renderPreviews();
+      const messages = results.map(result => result.message);
       const remaining = selectedFiles.length;
       status.textContent = messages.join(" ") + (remaining
         ? " " + remaining + " file(s) remain on this device and can be retried below."
         : " All selected files have been received by the secure evidence service.");
-      return {uploaded, remaining, messages};
+      return {uploaded: storedFiles.size, remaining, messages};
     }
 
     window.IDXEvidence = {
