@@ -49,6 +49,7 @@ func TestEvidenceEncryptionKeyringRejectsInvalidOrAmbiguousSettings(t *testing.T
 		{"zero version", `{"0":"`+valid+`"}`, "1", "", ""},
 		{"invalid key length", `{"1":"c2hvcnQ="}`, "1", "", ""},
 		{"active version missing", `{"1":"`+valid+`"}`, "2", "", ""},
+		{"active version rollback", `{"1":"`+valid+`","2":"`+valid+`"}`, "1", "", ""},
 		{"ambiguous legacy key", `{"1":"`+valid+`"}`, "1", valid, "1"},
 		{"duplicate numeric versions", `{"1":"`+valid+`","01":"`+valid+`"}`, "1", "", ""},
 	}
