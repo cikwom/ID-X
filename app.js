@@ -296,7 +296,7 @@ function showAcceptedReport(reference) {
   const uploadEvidence = async () => {
     if (!window.IDXEvidence?.hasFiles()) {
       retryUpload.hidden = true;
-      evidenceUploadStatus.textContent = "All selected evidence files have been received.";
+      evidenceUploadStatus.textContent = "No evidence files were selected.";
       return {remaining: 0};
     }
     retryUpload.disabled = true;
