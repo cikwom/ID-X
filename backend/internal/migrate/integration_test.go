@@ -52,8 +52,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 10 {
-		t.Fatalf("expected ten applied migrations, got %d", migrationCount)
+	if migrationCount != 11 {
+		t.Fatalf("expected eleven applied migrations, got %d", migrationCount)
 	}
 	var retentionPolicyCount, activeRetentionPolicyCount int
 	if err := db.QueryRowContext(ctx, `
@@ -94,6 +94,21 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	}
 	if incidentLocationColumns != 7 || evidenceTableCount != 1 || evidenceProtectionTriggerCount != 1 {
 		t.Fatalf("expected seven location provenance columns, evidence manifest, and protection trigger; columns=%d evidence=%d triggers=%d", incidentLocationColumns, evidenceTableCount, evidenceProtectionTriggerCount)
+	}
+
+	var evidenceKeyVersionColumnCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'complaint_evidence_objects' AND column_name = 'encryption_key_version' AND is_nullable = 'NO'").Scan(&evidenceKeyVersionColumnCount); err != nil {
+		t.Fatalf("verify evidence encryption key version column: %v", err)
+	}
+	if evidenceKeyVersionColumnCount != 1 {
+		t.Fatalf("expected required evidence encryption key version column, got %d", evidenceKeyVersionColumnCount)
+	}
+	var evidenceKeyVersionGuard int
+	if err := db.QueryRowContext(ctx, "SELECT position('NEW.encryption_key_version' IN pg_get_functiondef('protect_complaint_evidence_object()'::regprocedure))").Scan(&evidenceKeyVersionGuard); err != nil {
+		t.Fatalf("verify evidence encryption key version immutability guard: %v", err)
+	}
+	if evidenceKeyVersionGuard == 0 {
+		t.Fatal("evidence encryption key version must be immutable in the database guard")
 	}
 
 

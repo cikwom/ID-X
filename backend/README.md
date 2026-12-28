@@ -122,6 +122,13 @@ The intake is **disabled by default**. To enable it for isolated local developme
 - `ID_X_COMPLAINT_ENCRYPTION_KEY` — base64-encoded 32-byte AES-256 key material.
 - `ID_X_RATE_LIMIT_HMAC_KEY` — a separate base64-encoded 32-byte HMAC key used to pseudonymise direct-peer network addresses for distributed rate-limit buckets. Required whenever complaint intake is enabled; never reuse the encryption key.
 
+Evidence encryption has a separate, opt-in configuration gate:
+- `ID_X_EVIDENCE_STORAGE_ENABLED=true` — validates evidence storage configuration only. It does not enable an upload endpoint or complaint intake.
+- `ID_X_EVIDENCE_ENCRYPTION_KEY` — dedicated base64-encoded 32-byte AES-256 key, distinct from the complaint encryption and rate-limit HMAC keys.
+- `ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION` — explicit positive integer recorded in the evidence manifest; required when the storage gate is enabled.
+
+The evidence package now includes chunked AES-256-GCM encryption with a random nonce and authenticated data for each chunk, plus an authenticated footer binding the plaintext size, chunk count, and SHA-256 digest. Migration `0011_evidence_encryption_key_version.sql` adds the key-version column. The API does not yet instantiate this storage or accept uploads. Keep the gate disabled; keyring rotation, shared production storage, upload integration, audited retrieval, retention, and backup/restore remain outstanding.
+
 Example PowerShell key generation for a local test session:
 
 ```powershell
@@ -141,5 +148,5 @@ The public report form now calls these endpoints when intake is enabled. It load
 
 - Public directory endpoints remain read-only; administrative writes are role-protected and audited.
 - Administrator login/session endpoints, first-admin CLI provisioning, audited agency/command/officer submission and independent review, explicit publication gates, and a dashboard summary API are implemented. The browser-based administrator dashboard is available at `/admin`; verified-but-unpublished queue endpoints and publication controls, MFA, account recovery, session management UI, and a complete production security review remain outstanding.
-- The complaint API and public report/status forms are implemented but intake is disabled by default. The `/admin` complaint workspace is role-aware. Encrypted road/checkpoint/station and consented witness details are supported. Distributed rate limiting is implemented; remaining abuse controls, privacy/retention safeguards, evidence upload, and agency referral remain outstanding.
+- The complaint API and public report/status forms are implemented but intake is disabled by default. The `/admin` complaint workspace is role-aware. Encrypted road/checkpoint/station and consented witness details are supported. Distributed rate limiting and a chunked AES-256-GCM evidence-storage primitive are implemented; evidence storage is not wired into the API, and abuse controls, privacy/retention safeguards, evidence upload/retrieval, and agency referral remain outstanding.
 - CI uses a disposable PostgreSQL database. No user database has been migrated and no live deployment or live data testing has taken place.

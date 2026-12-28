@@ -13,7 +13,12 @@ import (
 	"strings"
 )
 
-const MaxEvidenceBytes int64 = 100 << 20
+const (
+	MaxEvidenceBytes int64 = 100 << 20
+	EvidenceChunkSize int64 = 64 << 10
+	maxEvidenceChunks int64 = (MaxEvidenceBytes + EvidenceChunkSize - 1) / EvidenceChunkSize
+	MaxStoredEvidenceBytes int64 = MaxEvidenceBytes + maxEvidenceChunks*(4+12+16) + 92
+)
 
 var ErrInvalidObjectKey = errors.New("invalid evidence object key")
 var ErrEvidenceTooLarge = errors.New("evidence exceeds maximum size")
@@ -28,6 +33,12 @@ type ObjectInfo struct {
 type ObjectStore interface {
 	Put(context.Context, string, io.Reader, int64) (ObjectInfo, error)
 	Open(context.Context, string) (io.ReadCloser, error)
+	Delete(context.Context, string) error
+}
+
+type RawObjectStore interface {
+	PutRaw(context.Context, string, io.Reader, int64) (int64, error)
+	OpenRaw(context.Context, string) (io.ReadCloser, error)
 	Delete(context.Context, string) error
 }
 
@@ -94,9 +105,22 @@ func (s *FileStore) objectPath(key string) (string, error) {
 }
 
 func (s *FileStore) Put(ctx context.Context, key string, source io.Reader, limit int64) (ObjectInfo, error) {
+	return s.put(ctx, key, source, limit, true)
+}
+
+func (s *FileStore) PutRaw(ctx context.Context, key string, source io.Reader, limit int64) (int64, error) {
+	info, err := s.put(ctx, key, source, limit, false)
+	return info.Size, err
+}
+
+func (s *FileStore) put(ctx context.Context, key string, source io.Reader, limit int64, validateContent bool) (ObjectInfo, error) {
 	var result ObjectInfo
-	if limit <= 0 || limit > MaxEvidenceBytes {
-		limit = MaxEvidenceBytes
+	maximum := MaxStoredEvidenceBytes
+	if validateContent {
+		maximum = MaxEvidenceBytes
+	}
+	if limit <= 0 || limit > maximum {
+		limit = maximum
 	}
 	path, err := s.objectPath(key)
 	if err != nil {
@@ -114,15 +138,21 @@ func (s *FileStore) Put(ctx context.Context, key string, source io.Reader, limit
 		return result, fmt.Errorf("secure evidence shard permissions: %w", err)
 	}
 
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.CreateTemp(directory, ".evidence-*")
 	if err != nil {
-		return result, fmt.Errorf("create private evidence object: %w", err)
+		return result, fmt.Errorf("create private evidence staging object: %w", err)
+	}
+	temporaryPath := file.Name()
+	if err := file.Chmod(0600); err != nil {
+		_ = file.Close()
+		_ = os.Remove(temporaryPath)
+		return result, fmt.Errorf("secure private evidence staging permissions: %w", err)
 	}
 	committed := false
 	defer func() {
 		_ = file.Close()
 		if !committed {
-			_ = os.Remove(path)
+			_ = os.Remove(temporaryPath)
 		}
 	}()
 
@@ -138,7 +168,7 @@ func (s *FileStore) Put(ctx context.Context, key string, source io.Reader, limit
 			if result.Size+int64(n) > limit {
 				return result, ErrEvidenceTooLarge
 			}
-			if len(prefix) < 512 {
+			if validateContent && len(prefix) < 512 {
 				remaining := 512 - len(prefix)
 				if n < remaining {
 					remaining = n
@@ -166,15 +196,24 @@ func (s *FileStore) Put(ctx context.Context, key string, source io.Reader, limit
 	if result.Size == 0 {
 		return result, errors.New("evidence file is empty")
 	}
-	result.MediaType = DetectMediaType(prefix)
-	if result.MediaType == "" {
-		return result, ErrUnsupportedEvidenceType
+	if validateContent {
+		result.MediaType = DetectMediaType(prefix)
+		if result.MediaType == "" {
+			return result, ErrUnsupportedEvidenceType
+		}
 	}
 	if err := file.Sync(); err != nil {
 		return result, fmt.Errorf("sync private evidence object: %w", err)
 	}
 	if err := file.Close(); err != nil {
-		return result, fmt.Errorf("close private evidence object: %w", err)
+		return result, fmt.Errorf("close private evidence staging object: %w", err)
+	}
+	if err := os.Link(temporaryPath, path); err != nil {
+		return result, fmt.Errorf("publish private evidence object without overwrite: %w", err)
+	}
+	if err := os.Remove(temporaryPath); err != nil {
+		_ = os.Remove(path)
+		return result, fmt.Errorf("remove private evidence staging object: %w", err)
 	}
 	copy(result.SHA256[:], hash.Sum(nil))
 	committed = true
@@ -207,6 +246,12 @@ func (s *FileStore) Open(ctx context.Context, key string) (io.ReadCloser, error)
 	}
 	return file, nil
 }
+
+func (s *FileStore) OpenRaw(ctx context.Context, key string) (io.ReadCloser, error) {
+	return s.Open(ctx, key)
+}
+
+func (s *FileStore) storageRoot() string { return s.root }
 
 func DetectMediaType(prefix []byte) string {
 	switch {
