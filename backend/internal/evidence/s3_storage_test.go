@@ -102,7 +102,13 @@ func TestS3RawStoreRejectsUnsafeKeysAndInvalidEndpoints(t *testing.T) {
 
 func TestS3RawStoreEnforcesEncryptedObjectSizeLimit(t *testing.T) {
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodHead { w.WriteHeader(http.StatusOK); return }
+		if r.Method == http.MethodGet && r.URL.Query().Has("versioning") {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
 	store, err := NewS3RawStore(context.Background(), server.URL, "us-east-1", "id-x-clean", "clean", "key", "secret")
@@ -172,4 +178,21 @@ func TestEncryptedStoreWrapsS3ObjectsBeforePersistence(t *testing.T) {
 	closeErr := reader.Close()
 	if err != nil || closeErr != nil { t.Fatalf("encrypted S3 read: read=%v close=%v", err, closeErr) }
 	if !bytes.Equal(actual, plain) { t.Fatal("decrypted S3 evidence did not match original bytes") }
+}
+
+
+func TestS3RawStoreRejectsBucketWithoutVersioning(t *testing.T) {
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method == http.MethodHead { w.WriteHeader(http.StatusOK); return }
+		if r.Method == http.MethodGet && r.URL.Query().Has("versioning") {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Suspended</Status></VersioningConfiguration>`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
+	}))
+	defer server.Close()
+	if _, err := NewS3RawStore(context.Background(), server.URL, "us-east-1", "id-x-clean", "clean", "key", "secret"); err == nil {
+		t.Fatal("S3 evidence bucket without enabled versioning must be rejected")
+	}
 }
