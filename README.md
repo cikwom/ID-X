@@ -245,6 +245,7 @@ Implementation decisions should be documented as the project evolves. Keep chang
 - [x] Explain insecure-context, unsupported-browser, permission-denied, missing-camera, and camera-in-use cases; retain the native device-capture fallback where live camera APIs are unavailable.
 - [x] Stop camera tracks on close and page navigation; keep captured media in the existing local preview until the accepted-case upload workflow runs.
 - [x] Add unit tests for recording format selection and camera permission/device error messages.
+- [x] Harden optional GPS capture against synchronous browser errors and invalid coordinate readings; clear stale coordinate fields and retain manual-location fallback.
 - [ ] Verify the complete workflow on an actual laptop and phone browser, including permission allow/deny/revoke, photo capture, video start/stop, playback, upload and scan outcomes.
 - [ ] Add automated browser-level tests for camera stream lifecycle and UI interactions using mocked media devices and recorder APIs.
 
