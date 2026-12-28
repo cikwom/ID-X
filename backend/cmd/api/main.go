@@ -82,6 +82,15 @@ func main() {
 		}
 	}
 
+	if evidenceProcessor != nil {
+		keyringContext, cancelKeyringContext := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := evidence.ValidateManifestKeyVersions(keyringContext, db, evidenceProcessor); err != nil {
+			cancelKeyringContext()
+			logger.Error("evidence keyring does not cover all stored manifest versions", "error", err)
+			os.Exit(1)
+		}
+		cancelKeyringContext()
+	}
 	root := http.NewServeMux()
 	root.Handle("/api/v1/admin/", adminauth.NewWithEvidenceProcessor(db, logger, cfg.ComplaintEncryptionKey, evidenceProcessor))
 	adminUI := adminui.New()
