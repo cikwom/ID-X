@@ -16,7 +16,7 @@ func TestOpenVerifiedTempFileAuthenticatesAndChecksManifestBeforeReturning(t *te
 	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('b', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
 
-	file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('b', 63), info)
+	file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('b', 62), info)
 	if err != nil { t.Fatalf("verified object should open: %v", err) }
 	defer func() { name := file.Name(); _ = file.Close(); _ = os.Remove(name) }()
 	actual, err := io.ReadAll(file)
@@ -31,7 +31,7 @@ func TestOpenVerifiedTempFileRejectsManifestMismatch(t *testing.T) {
 	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('c', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
 	info.Size++
-	if file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('c', 63), info); err == nil {
+	if file, err := OpenVerifiedTempFile(context.Background(), store, "aa/"+repeatHexForTest('c', 62), info); err == nil {
 		name := file.Name(); _ = file.Close(); _ = os.Remove(name)
 		t.Fatal("manifest size mismatch must be rejected")
 	}
