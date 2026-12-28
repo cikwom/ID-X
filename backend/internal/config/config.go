@@ -99,6 +99,12 @@ func Load() (Config, error) {
 	if evidenceStorageEnabled && evidenceEncryptionKeyVersion == 0 {
 		return Config{}, fmt.Errorf("evidence storage requires ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION")
 	}
+	if len(evidenceEncryptionKey) == 32 && len(complaintEncryptionKey) == 32 && bytes.Equal(evidenceEncryptionKey, complaintEncryptionKey) {
+		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the complaint encryption key")
+	}
+	if len(evidenceEncryptionKey) == 32 && len(rateLimitHMACKey) == 32 && bytes.Equal(evidenceEncryptionKey, rateLimitHMACKey) {
+		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the rate-limit HMAC key")
+	}
 
 	return Config{
 		DatabaseURL:            databaseURL,
