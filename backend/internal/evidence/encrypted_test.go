@@ -240,3 +240,22 @@ func TestEncryptedStoreRejectsKeyringRollbackAndDuplicateKeys(t *testing.T) {
 		t.Fatal("missing active key version must be rejected")
 	}
 }
+
+
+func TestProcessorRejectsMismatchedQuarantineAndCleanKeyMaterial(t *testing.T) {
+	quarantineRaw, err := NewFileStore(filepath.Join(t.TempDir(), "quarantine"))
+	if err != nil { t.Fatal(err) }
+	cleanRaw, err := NewFileStore(filepath.Join(t.TempDir(), "clean"))
+	if err != nil { t.Fatal(err) }
+	quarantineKey := testEvidenceKey()
+	cleanKey := append([]byte(nil), quarantineKey...)
+	cleanKey[0] ^= 0x22
+	quarantine, err := NewEncryptedStore(quarantineRaw, quarantineKey, 2)
+	if err != nil { t.Fatal(err) }
+	cleanStore, err := NewEncryptedStore(cleanRaw, cleanKey, 2)
+	if err != nil { t.Fatal(err) }
+	processor := Processor{Quarantine:quarantine, Clean:cleanStore, Scanner:testScanner{clean:true}}
+	if _, ok := processor.KeyVersion(); ok { t.Fatal("mismatched active key material must disable evidence processing") }
+	if processor.HasKeyVersion(2) { t.Fatal("mismatched key material must not count as a shared key version") }
+	if len(processor.KeyVersions()) != 0 { t.Fatal("mismatched stores must not expose a shared keyring version") }
+}
