@@ -59,9 +59,13 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 		return result, fmt.Errorf("open quarantined evidence: %w", err)
 	}
 	clean, scanErr := p.Scanner.Scan(ctx, quarantined)
+	_, drainErr := io.Copy(io.Discard, quarantined)
 	closeErr := quarantined.Close()
 	if scanErr != nil {
 		return result, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
+	}
+	if drainErr != nil {
+		return result, fmt.Errorf("verify quarantined evidence stream after scan: %w", drainErr)
 	}
 	if closeErr != nil {
 		return result, fmt.Errorf("close quarantined evidence after scan: %w", closeErr)
