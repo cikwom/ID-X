@@ -19,6 +19,10 @@ const complaintContactResult = document.querySelector("#complaint-contact-result
 const complaintAuditPanel = document.querySelector("#complaint-audit-panel");
 const complaintAuditContent = document.querySelector("#complaint-audit-content");
 const complaintEvidenceContent = document.querySelector("#complaint-evidence-content");
+const retentionWorkspace = document.querySelector("#retention-workspace");
+const retentionDryRunButton = document.querySelector("#retention-dry-run");
+const retentionStatus = document.querySelector("#retention-status");
+const retentionResults = document.querySelector("#retention-results");
 let currentComplaintID = "";
 
 const roles = {
@@ -70,11 +74,15 @@ function showLogin() {
   complaintWorkspace.hidden = true;
   loginView.hidden = false;
   dashboardView.hidden = true;
+  if (retentionWorkspace) retentionWorkspace.hidden = true;
   identity.hidden = true;
   logoutButton.hidden = true;
 }
 function showDashboard(user) {
   currentRole = user.role;
+  if (retentionWorkspace) retentionWorkspace.hidden = currentRole !== "platform_admin";
+  if (retentionResults) retentionResults.replaceChildren();
+  if (retentionStatus) retentionStatus.textContent = "No retention review has been run in this session.";
   queueList.replaceChildren();
   const canSubmit = ["platform_admin", "directory_manager"].includes(currentRole);
   document.querySelector("#submit-workspace").hidden = !canSubmit;
@@ -656,6 +664,31 @@ document.querySelectorAll(".tab").forEach(tab => tab.addEventListener("click", (
 document.querySelector("#close-complaint-detail").addEventListener("click", clearComplaintPanels);
 document.querySelector("#close-complaint-contact").addEventListener("click", clearComplaintPanels);
 document.querySelector("#close-complaint-audit").addEventListener("click", clearComplaintPanels);
+if (retentionDryRunButton) {
+  retentionDryRunButton.addEventListener("click", async () => {
+    retentionDryRunButton.disabled = true;
+    retentionStatus.textContent = "Calculating retention candidates. No data will be deleted.";
+    retentionResults.replaceChildren();
+    try {
+      const result = await api("/api/v1/admin/retention/dry-run", {method:"POST", body:JSON.stringify({})});
+      retentionStatus.textContent = "Dry run " + result.run_id + " completed at " + new Date(result.created_at).toLocaleString() +
+        ". Active legal holds: " + result.active_legal_hold_count + ". No records were deleted.";
+      for (const item of result.categories || []) {
+        const card = document.createElement("article");
+        card.className = "retention-result-card";
+        appendText(card, "strong", item.category.replaceAll("_", " "));
+        appendText(card, "p", "Policy: " + item.policy_status.replaceAll("_", " "));
+        appendText(card, "p", "Older-than-policy candidates: " + item.candidate_count + " · Purgeable: " + item.purgeable_count);
+        appendText(card, "p", item.blocker, "muted");
+        retentionResults.append(card);
+      }
+    } catch (error) {
+      retentionStatus.textContent = error.message;
+    } finally {
+      retentionDryRunButton.disabled = false;
+    }
+  });
+}
 complaintContactForm.addEventListener("submit", async event => {
   event.preventDefault();
   if (!currentComplaintID) return;

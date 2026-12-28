@@ -95,6 +95,7 @@ func NewWithEvidenceProcessor(db *sql.DB, logger *slog.Logger, encryptionKey []b
 	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/audit", s.withRoles([]string{"platform_admin", "case_manager", "privacy_officer", "auditor"}, http.HandlerFunc(s.complaintAuditTrail)))
 	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/evidence", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.listComplaintEvidence)))
 	mux.Handle("GET /api/v1/admin/complaints/{complaintID}/evidence/{evidenceID}", s.withRoles([]string{"platform_admin", "case_manager"}, http.HandlerFunc(s.downloadComplaintEvidence)))
+	mux.Handle("POST /api/v1/admin/retention/dry-run", s.withRoles([]string{"platform_admin"}, http.HandlerFunc(s.runRetentionDryRun)))
 	return securityHeaders(mux)
 }
 

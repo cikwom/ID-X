@@ -143,6 +143,15 @@
             <div id="complaint-audit-content" class="audit-list"></div>
           </section>
         </section>
+        <section id="retention-workspace" class="retention-workspace" hidden aria-labelledby="retention-title">
+          <div class="section-title">
+            <div><p class="eyebrow">PRIVACY GOVERNANCE · PLATFORM ADMIN ONLY</p><h2 id="retention-title">Retention readiness preview</h2>
+              <p class="muted">This is a dry run only. It identifies records older than approved schedules, excludes active legal holds and unresolved privacy requests, and never deletes or changes data.</p></div>
+            <button id="retention-dry-run" class="button button-outline" type="button">Run dry-run preview</button>
+          </div>
+          <p id="retention-status" class="form-status" role="status" aria-live="polite">No retention review has been run in this session.</p>
+          <div id="retention-results" class="retention-results"></div>
+        </section>
       </section>
       <aside class="workflow-note"><b>Two separate decisions protect the directory.</b> Verifiers approve or reject evidence independently. Only platform administrators and directory managers can publish verified records. Commands and officers become eligible only after their parent agency is published. Every publication action is recorded in the audit log.</aside>
     </section>
