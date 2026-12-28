@@ -49,6 +49,13 @@ func NewEncryptedStoreWithKeyring(store RawObjectStore, keys map[uint32][]byte, 
 	if activeVersion != highestVersion {
 		return nil, errors.New("active evidence encryption key version must be the highest keyring version")
 	}
+	for version, key := range copied {
+		for otherVersion, otherKey := range copied {
+			if version < otherVersion && bytes.Equal(key, otherKey) {
+				return nil, errors.New("evidence keyring versions must contain distinct key material")
+			}
+		}
+	}
 	if _, ok := copied[activeVersion]; !ok {
 		return nil, errors.New("active evidence encryption key version is missing from keyring")
 	}
