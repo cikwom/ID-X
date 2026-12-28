@@ -241,6 +241,7 @@ Implementation decisions should be documented as the project evolves. Keep chang
 
 - [x] Add a user-initiated live camera session using the browser MediaDevices API, with a live preview and explicit photo capture.
 - [x] Add user-initiated video recording with MediaRecorder, a 60-second automatic stop, and a safe stop-and-keep action.
+- [x] Make closing the camera discard an in-progress recording; only the explicit stop-and-keep action saves it to local previews.
 - [x] Request camera/microphone access only after the user selects photo or video capture; retry video with camera-only access when microphone permission is denied.
 - [x] Explain insecure-context, unsupported-browser, permission-denied, missing-camera, and camera-in-use cases; retain the native device-capture fallback where live camera APIs are unavailable.
 - [x] Stop camera tracks on close and page navigation; keep captured media in the existing local preview until the accepted-case upload workflow runs.
