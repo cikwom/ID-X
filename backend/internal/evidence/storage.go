@@ -22,6 +22,7 @@ const (
 
 var ErrInvalidObjectKey = errors.New("invalid evidence object key")
 var ErrEvidenceTooLarge = errors.New("evidence exceeds maximum size")
+var ErrEmptyEvidence = errors.New("evidence file is empty")
 var ErrUnsupportedEvidenceType = errors.New("unsupported evidence content type")
 
 type ObjectInfo struct {
@@ -194,7 +195,7 @@ func (s *FileStore) put(ctx context.Context, key string, source io.Reader, limit
 		}
 	}
 	if result.Size == 0 {
-		return result, errors.New("evidence file is empty")
+		return result, ErrEmptyEvidence
 	}
 	if validateContent {
 		result.MediaType = DetectMediaType(prefix)

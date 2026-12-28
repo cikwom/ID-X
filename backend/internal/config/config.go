@@ -4,9 +4,12 @@ import (
 	"bytes"
 	"encoding/base64"
 	"fmt"
+	"net"
 	"os"
+	"path/filepath"
 	"strconv"
 	"strings"
+	"time"
 )
 
 type Config struct {
@@ -18,6 +21,10 @@ type Config struct {
 	EvidenceStorageEnabled bool
 	EvidenceEncryptionKey []byte
 	EvidenceEncryptionKeyVersion uint32
+	EvidenceQuarantineRoot string
+	EvidenceCleanRoot string
+	EvidenceClamAVAddress string
+	EvidenceScannerTimeout time.Duration
 }
 
 func Load() (Config, error) {
@@ -106,6 +113,30 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the rate-limit HMAC key")
 	}
 
+	var evidenceQuarantineRoot, evidenceCleanRoot, evidenceClamAVAddress string
+	evidenceScannerTimeout := 30 * time.Second
+	if evidenceStorageEnabled {
+		var pathErr error
+		evidenceQuarantineRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_QUARANTINE_ROOT")
+		if pathErr != nil { return Config{}, pathErr }
+		evidenceCleanRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_CLEAN_ROOT")
+		if pathErr != nil { return Config{}, pathErr }
+		if pathsOverlap(evidenceQuarantineRoot, evidenceCleanRoot) {
+			return Config{}, fmt.Errorf("evidence quarantine and clean storage roots must be separate, non-overlapping directories")
+		}
+		evidenceClamAVAddress = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_CLAMAV_ADDRESS"))
+		if !privateClamAVAddress(evidenceClamAVAddress) {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_CLAMAV_ADDRESS must be a private IP address and TCP port")
+		}
+		if timeoutValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_SCANNER_TIMEOUT_SECONDS")); timeoutValue != "" {
+			seconds, parseErr := strconv.Atoi(timeoutValue)
+			if parseErr != nil || seconds < 1 || seconds > 120 {
+				return Config{}, fmt.Errorf("ID_X_EVIDENCE_SCANNER_TIMEOUT_SECONDS must be between 1 and 120")
+			}
+			evidenceScannerTimeout = time.Duration(seconds) * time.Second
+		}
+	}
+
 	return Config{
 		DatabaseURL:            databaseURL,
 		Port:                   port,
@@ -115,5 +146,35 @@ func Load() (Config, error) {
 		EvidenceStorageEnabled: evidenceStorageEnabled,
 		EvidenceEncryptionKey: evidenceEncryptionKey,
 		EvidenceEncryptionKeyVersion: uint32(evidenceEncryptionKeyVersion),
+		EvidenceQuarantineRoot: evidenceQuarantineRoot,
+		EvidenceCleanRoot: evidenceCleanRoot,
+		EvidenceClamAVAddress: evidenceClamAVAddress,
+		EvidenceScannerTimeout: evidenceScannerTimeout,
 	}, nil
+}
+
+func requiredAbsolutePath(name string) (string, error) {
+	value := strings.TrimSpace(os.Getenv(name))
+	if value == "" || !filepath.IsAbs(value) {
+		return "", fmt.Errorf("%s must be an absolute private directory path", name)
+	}
+	return filepath.Clean(value), nil
+}
+
+func pathsOverlap(first, second string) bool {
+	contains := func(parent, child string) bool {
+		relative, err := filepath.Rel(parent, child)
+		if err != nil { return true }
+		return relative == "." || (relative != ".." && !strings.HasPrefix(relative, ".."+string(os.PathSeparator)))
+	}
+	return contains(first, second) || contains(second, first)
+}
+
+func privateClamAVAddress(value string) bool {
+	host, port, err := net.SplitHostPort(value)
+	if err != nil || strings.TrimSpace(host) == "" { return false }
+	portNumber, err := strconv.Atoi(port)
+	if err != nil || portNumber < 1 || portNumber > 65535 { return false }
+	ip := net.ParseIP(host)
+	return ip != nil && (ip.IsLoopback() || ip.IsPrivate() || ip.IsLinkLocalUnicast())
 }

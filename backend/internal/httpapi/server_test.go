@@ -40,3 +40,15 @@ func TestComplaintIntakeIsDisabledByDefault(t *testing.T) {
 		t.Fatalf("expected complaint intake to be disabled by default, got %d", recorder.Code)
 	}
 }
+
+
+func TestEvidenceUploadIsUnavailableWithoutConfiguredStorage(t *testing.T) {
+	handler := NewWithSecuritySettings(nil, nil, []byte("01234567890123456789012345678901"), nil, true)
+	request := httptest.NewRequest(http.MethodPost, "/api/v1/complaints/evidence", strings.NewReader("not-multipart"))
+	request.Header.Set("Content-Type", "multipart/form-data")
+	recorder := httptest.NewRecorder()
+	handler.ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusServiceUnavailable {
+		t.Fatalf("evidence upload must fail closed without a configured processor, got %d", recorder.Code)
+	}
+}

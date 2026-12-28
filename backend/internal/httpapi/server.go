@@ -8,6 +8,7 @@ import (
 	"strings"
 
 	"github.com/cikwom/id-x/backend/internal/complaints"
+	"github.com/cikwom/id-x/backend/internal/evidence"
 	"github.com/cikwom/id-x/backend/internal/ratelimit"
 )
 
@@ -17,6 +18,7 @@ type Server struct {
 	complaintCipher *complaints.Cipher
 	complaintIntakeEnabled bool
 	complaintLimiter       *ratelimit.Limiter
+	evidenceProcessor     *evidence.Processor
 }
 
 func New(db *sql.DB, logger *slog.Logger) http.Handler {
@@ -28,6 +30,10 @@ func NewWithComplaintSettings(db *sql.DB, logger *slog.Logger, encryptionKey []b
 }
 
 func NewWithSecuritySettings(db *sql.DB, logger *slog.Logger, encryptionKey, rateLimitKey []byte, intakeEnabled bool) http.Handler {
+	return NewWithEvidenceSettings(db, logger, encryptionKey, rateLimitKey, intakeEnabled, nil)
+}
+
+func NewWithEvidenceSettings(db *sql.DB, logger *slog.Logger, encryptionKey, rateLimitKey []byte, intakeEnabled bool, processor *evidence.Processor) http.Handler {
 	if logger == nil {
 		logger = slog.Default()
 	}
@@ -47,7 +53,7 @@ func NewWithSecuritySettings(db *sql.DB, logger *slog.Logger, encryptionKey, rat
 			logger.Error("complaint rate-limit configuration invalid", "error", err)
 		}
 	}
-	s := &Server{db: db, logger: logger, complaintCipher: complaintCipher, complaintIntakeEnabled: intakeEnabled, complaintLimiter: complaintLimiter}
+	s := &Server{db: db, logger: logger, complaintCipher: complaintCipher, complaintIntakeEnabled: intakeEnabled, complaintLimiter: complaintLimiter, evidenceProcessor: processor}
 	mux := http.NewServeMux()
 	mux.HandleFunc("GET /healthz", s.health)
 	mux.HandleFunc("GET /readyz", s.ready)
@@ -58,6 +64,7 @@ func NewWithSecuritySettings(db *sql.DB, logger *slog.Logger, encryptionKey, rat
 	mux.HandleFunc("GET /api/v1/officers", s.listOfficers)
 	mux.Handle("POST /api/v1/complaints", s.rateLimitedComplaintHandler("complaint-submit", 5, http.HandlerFunc(s.submitComplaint)))
 	mux.Handle("POST /api/v1/complaints/status", s.rateLimitedComplaintHandler("complaint-status", 30, http.HandlerFunc(s.getComplaintStatus)))
+	mux.Handle("POST /api/v1/complaints/evidence", s.rateLimitedComplaintHandler("complaint-evidence", 5, http.HandlerFunc(s.uploadComplaintEvidence)))
 	return securityHeaders(mux)
 }
 

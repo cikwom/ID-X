@@ -2,6 +2,7 @@ package config
 
 import (
 	"encoding/base64"
+	"path/filepath"
 	"testing"
 )
 
@@ -158,6 +159,10 @@ func TestEvidenceStorageRequiresDedicatedKeyAndVersion(t *testing.T) {
 		t.Fatal("enabled evidence storage must require an explicit key version")
 	}
 	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "7")
+	root := t.TempDir()
+	t.Setenv("ID_X_EVIDENCE_QUARANTINE_ROOT", filepath.Join(root, "quarantine"))
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", filepath.Join(root, "clean"))
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "127.0.0.1:3310")
 	cfg, err := Load()
 	if err != nil { t.Fatal(err) }
 	if !cfg.EvidenceStorageEnabled || cfg.EvidenceEncryptionKeyVersion != 7 || string(cfg.EvidenceEncryptionKey) != string(key) {
@@ -206,4 +211,64 @@ func TestEvidenceEncryptionKeyMustBeSeparateFromOtherSecrets(t *testing.T) {
 	if _, err := Load(); err == nil {
 		t.Fatal("evidence encryption key must not reuse rate-limit HMAC key")
 	}
+}
+
+
+func TestEvidenceStorageRequiresPrivateRootsAndClamAV(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "true")
+	key := make([]byte, 32)
+	for i := range key { key[i] = byte(i + 1) }
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "2")
+	t.Setenv("ID_X_EVIDENCE_QUARANTINE_ROOT", "")
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", "")
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("enabled evidence storage must require private roots and a private ClamAV address")
+	}
+}
+
+func TestEvidenceStorageAcceptsSeparatePrivateRootsAndLoopbackScanner(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "true")
+	key := make([]byte, 32)
+	for i := range key { key[i] = byte(i + 1) }
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "2")
+	root := t.TempDir()
+	t.Setenv("ID_X_EVIDENCE_QUARANTINE_ROOT", filepath.Join(root, "quarantine"))
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", filepath.Join(root, "clean"))
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "127.0.0.1:3310")
+	t.Setenv("ID_X_EVIDENCE_SCANNER_TIMEOUT_SECONDS", "45")
+	cfg, err := Load()
+	if err != nil { t.Fatal(err) }
+	if !cfg.EvidenceStorageEnabled || cfg.EvidenceScannerTimeout.Seconds() != 45 ||
+		cfg.EvidenceClamAVAddress != "127.0.0.1:3310" ||
+		cfg.EvidenceQuarantineRoot == cfg.EvidenceCleanRoot {
+		t.Fatalf("unexpected evidence storage configuration: %+v", cfg)
+	}
+}
+
+func TestEvidenceStorageRejectsOverlappingRootsPublicScannerAndBadTimeout(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "true")
+	key := make([]byte, 32)
+	for i := range key { key[i] = byte(i + 1) }
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "2")
+	root := t.TempDir()
+	quarantine := filepath.Join(root, "quarantine")
+	t.Setenv("ID_X_EVIDENCE_QUARANTINE_ROOT", quarantine)
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", filepath.Join(quarantine, "clean"))
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "127.0.0.1:3310")
+	if _, err := Load(); err == nil { t.Fatal("overlapping evidence roots must be rejected") }
+
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", filepath.Join(root, "clean"))
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "8.8.8.8:3310")
+	if _, err := Load(); err == nil { t.Fatal("public ClamAV addresses must be rejected") }
+
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "127.0.0.1:3310")
+	t.Setenv("ID_X_EVIDENCE_SCANNER_TIMEOUT_SECONDS", "121")
+	if _, err := Load(); err == nil { t.Fatal("scanner timeouts above 120 seconds must be rejected") }
 }

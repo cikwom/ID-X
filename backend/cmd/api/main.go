@@ -13,6 +13,7 @@ import (
 	"github.com/cikwom/id-x/backend/internal/adminauth"
 	"github.com/cikwom/id-x/backend/internal/adminui"
 	"github.com/cikwom/id-x/backend/internal/config"
+	"github.com/cikwom/id-x/backend/internal/evidence"
 	"github.com/cikwom/id-x/backend/internal/httpapi"
 	"github.com/cikwom/id-x/backend/internal/store"
 )
@@ -32,20 +33,49 @@ func main() {
 	}
 	defer db.Close()
 
+	var evidenceProcessor *evidence.Processor
+	if cfg.EvidenceStorageEnabled {
+		quarantineRaw, storageErr := evidence.NewFileStore(cfg.EvidenceQuarantineRoot)
+		if storageErr != nil {
+			logger.Error("evidence quarantine storage configuration failed", "error", storageErr)
+			os.Exit(1)
+		}
+		cleanRaw, storageErr := evidence.NewFileStore(cfg.EvidenceCleanRoot)
+		if storageErr != nil {
+			logger.Error("evidence clean storage configuration failed", "error", storageErr)
+			os.Exit(1)
+		}
+		quarantine, storageErr := evidence.NewEncryptedStore(quarantineRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		if storageErr != nil {
+			logger.Error("evidence quarantine encryption configuration failed", "error", storageErr)
+			os.Exit(1)
+		}
+		cleanStore, storageErr := evidence.NewEncryptedStore(cleanRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		if storageErr != nil {
+			logger.Error("evidence clean encryption configuration failed", "error", storageErr)
+			os.Exit(1)
+		}
+		evidenceProcessor = &evidence.Processor{
+			Quarantine: quarantine,
+			Clean: cleanStore,
+			Scanner: evidence.ClamAVScanner{Address: cfg.EvidenceClamAVAddress, Timeout: cfg.EvidenceScannerTimeout},
+		}
+	}
+
 	root := http.NewServeMux()
 	root.Handle("/api/v1/admin/", adminauth.NewWithComplaintEncryptionKey(db, logger, cfg.ComplaintEncryptionKey))
 	adminUI := adminui.New()
 	root.Handle("/admin", adminUI)
 	root.Handle("/admin.css", adminUI)
 	root.Handle("/admin.js", adminUI)
-	root.Handle("/", httpapi.NewWithSecuritySettings(db, logger, cfg.ComplaintEncryptionKey, cfg.RateLimitHMACKey, cfg.ComplaintIntakeEnabled))
+	root.Handle("/", httpapi.NewWithEvidenceSettings(db, logger, cfg.ComplaintEncryptionKey, cfg.RateLimitHMACKey, cfg.ComplaintIntakeEnabled, evidenceProcessor))
 
 	server := &http.Server{
 		Addr:              ":" + cfg.Port,
 		Handler:           root,
 		ReadHeaderTimeout: 5 * time.Second,
-		ReadTimeout:       15 * time.Second,
-		WriteTimeout:      15 * time.Second,
+		ReadTimeout:       3 * time.Minute,
+		WriteTimeout:      5 * time.Minute,
 		IdleTimeout:       60 * time.Second,
 	}
 

@@ -6,7 +6,10 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io"
+	"mime/multipart"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -18,6 +21,7 @@ import (
 	_ "github.com/jackc/pgx/v5/stdlib"
 
 	"github.com/cikwom/id-x/backend/internal/adminauth"
+	"github.com/cikwom/id-x/backend/internal/evidence"
 	"github.com/cikwom/id-x/backend/internal/httpapi"
 )
 
@@ -422,6 +426,125 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		t.Fatal("database must reject contact data attached to an anonymous report")
 	}
 
+	// Evidence uploads are streamed into encrypted quarantine, scanned, then
+	// promoted to encrypted clean storage before the manifest is committed.
+	cleanProcessor, quarantineRaw, cleanRaw := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{clean: true})
+	evidenceAPI := httpapi.NewWithEvidenceSettings(db, nil, testEncryptionKey, testRateLimitKey, true, cleanProcessor)
+	uploadEvidence := func(api http.Handler, caseReference, filename string, fileBytes []byte) *httptest.ResponseRecorder {
+		t.Helper()
+		var body bytes.Buffer
+		writer := multipart.NewWriter(&body)
+		if err := writer.WriteField("case_reference", caseReference); err != nil { t.Fatal(err) }
+		part, err := writer.CreateFormFile("file", filename)
+		if err != nil { t.Fatal(err) }
+		if _, err := part.Write(fileBytes); err != nil { t.Fatal(err) }
+		if err := writer.Close(); err != nil { t.Fatal(err) }
+		request := httptest.NewRequest(http.MethodPost, "/api/v1/complaints/evidence", &body)
+		requestCounter++
+		request.RemoteAddr = fmt.Sprintf("198.51.100.%d:1234", requestCounter)
+		request.Header.Set("Content-Type", writer.FormDataContentType())
+		recorder := httptest.NewRecorder()
+		api.ServeHTTP(recorder, request)
+		return recorder
+	}
+	cleanEvidenceBytes := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("PRIVATE_EVIDENCE_BYTES"), 100)...)
+	cleanEvidenceResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "private-proof.pdf", cleanEvidenceBytes)
+	if cleanEvidenceResponse.Code != http.StatusCreated {
+		t.Fatalf("clean evidence upload returned %d: %s", cleanEvidenceResponse.Code, cleanEvidenceResponse.Body.String())
+	}
+	cleanEvidenceResponseBody := cleanEvidenceResponse.Body.String()
+	var cleanEvidenceResult struct {
+		EvidenceID string `json:"evidence_id"`
+		ScanStatus string `json:"scan_status"`
+	}
+	if err := json.NewDecoder(strings.NewReader(cleanEvidenceResponseBody)).Decode(&cleanEvidenceResult); err != nil { t.Fatal(err) }
+	if cleanEvidenceResult.EvidenceID == "" || cleanEvidenceResult.ScanStatus != "clean" {
+		t.Fatalf("unexpected clean evidence response: %+v", cleanEvidenceResult)
+	}
+	var storedComplaintID, storedObjectKey, storedMediaType, storedScanStatus string
+	var storedSize int64
+	var storedKeyVersion int32
+	var storedScannedAt bool
+	if err := db.QueryRowContext(ctx, "SELECT complaint_id::text, storage_object_key, media_type, byte_size, scan_status, encryption_key_version, scanned_at IS NOT NULL FROM complaint_evidence_objects WHERE id = $1::uuid", cleanEvidenceResult.EvidenceID).Scan(&storedComplaintID, &storedObjectKey, &storedMediaType, &storedSize, &storedScanStatus, &storedKeyVersion, &storedScannedAt); err != nil {
+		t.Fatalf("read clean evidence manifest: %v", err)
+	}
+	if storedComplaintID != anonymousID || storedMediaType != "application/pdf" || storedSize != int64(len(cleanEvidenceBytes)) ||
+		storedScanStatus != "clean" || storedKeyVersion != 3 || !storedScannedAt {
+		t.Fatalf("unexpected clean evidence manifest: complaint=%s media=%s size=%d status=%s key_version=%d scanned=%t",
+			storedComplaintID, storedMediaType, storedSize, storedScanStatus, storedKeyVersion, storedScannedAt)
+	}
+	cleanRawObject, err := cleanRaw.OpenRaw(ctx, storedObjectKey)
+	if err != nil { t.Fatal(err) }
+	cleanCiphertext, err := io.ReadAll(cleanRawObject)
+	_ = cleanRawObject.Close()
+	if err != nil { t.Fatal(err) }
+	if bytes.Contains(cleanCiphertext, []byte("PRIVATE_EVIDENCE_BYTES")) || bytes.HasPrefix(cleanCiphertext, []byte("%PDF-")) {
+		t.Fatal("clean evidence bytes were stored without encryption")
+	}
+	if _, err := quarantineRaw.OpenRaw(ctx, storedObjectKey); !os.IsNotExist(err) {
+		t.Fatalf("clean evidence should no longer be in quarantine: %v", err)
+	}
+	if strings.Contains(cleanEvidenceResponseBody, storedObjectKey) || strings.Contains(cleanEvidenceResponseBody, anonymousResult.CaseReference) {
+		t.Fatal("evidence upload response exposed a storage key or case reference")
+	}
+	var evidenceAuditMetadata string
+	if err := db.QueryRowContext(ctx, "SELECT metadata::text FROM complaint_audit_events WHERE complaint_id = $1::uuid AND action = 'evidence_received'", anonymousID).Scan(&evidenceAuditMetadata); err != nil { t.Fatal(err) }
+	if strings.Contains(evidenceAuditMetadata, "private-proof.pdf") || strings.Contains(evidenceAuditMetadata, anonymousResult.CaseReference) || strings.Contains(evidenceAuditMetadata, storedObjectKey) {
+		t.Fatal("evidence audit metadata must not contain filenames, case references, or storage keys")
+	}
+
+	duplicateEvidenceResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "duplicate.pdf", cleanEvidenceBytes)
+	if duplicateEvidenceResponse.Code != http.StatusConflict {
+		t.Fatalf("duplicate evidence should be rejected, got %d: %s", duplicateEvidenceResponse.Code, duplicateEvidenceResponse.Body.String())
+	}
+	var cleanManifestCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_evidence_objects WHERE complaint_id = $1::uuid", anonymousID).Scan(&cleanManifestCount); err != nil { t.Fatal(err) }
+	if cleanManifestCount != 1 { t.Fatalf("duplicate upload changed evidence manifest count: %d", cleanManifestCount) }
+
+	infectedProcessor, infectedQuarantineRaw, _ := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{clean: false})
+	infectedAPI := httpapi.NewWithEvidenceSettings(db, nil, testEncryptionKey, testRateLimitKey, true, infectedProcessor)
+	infectedBytes := append([]byte("%PDF-1.7\n"), []byte("INFECTED_TEST_FIXTURE")...)
+	infectedResponse := uploadEvidence(infectedAPI, anonymousResult.CaseReference, "infected.pdf", infectedBytes)
+	if infectedResponse.Code != http.StatusUnprocessableEntity {
+		t.Fatalf("infected evidence should be rejected, got %d: %s", infectedResponse.Code, infectedResponse.Body.String())
+	}
+	var rejectedID, rejectedKey, rejectedStatus string
+	if err := db.QueryRowContext(ctx, "SELECT id::text, storage_object_key, scan_status FROM complaint_evidence_objects WHERE complaint_id = $1::uuid AND scan_status = 'rejected'", anonymousID).Scan(&rejectedID, &rejectedKey, &rejectedStatus); err != nil { t.Fatal(err) }
+	if rejectedStatus != "rejected" { t.Fatalf("expected rejected evidence status, got %s", rejectedStatus) }
+	infectedRaw, err := infectedQuarantineRaw.OpenRaw(ctx, rejectedKey)
+	if err != nil { t.Fatalf("rejected evidence must remain quarantined: %v", err) }
+	infectedCiphertext, err := io.ReadAll(infectedRaw)
+	_ = infectedRaw.Close()
+	if err != nil { t.Fatal(err) }
+	if bytes.Contains(infectedCiphertext, []byte("INFECTED_TEST_FIXTURE")) { t.Fatal("rejected evidence was not encrypted at rest") }
+
+	pendingProcessor, pendingQuarantineRaw, _ := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{err: errors.New("scanner unavailable")})
+	pendingAPI := httpapi.NewWithEvidenceSettings(db, nil, testEncryptionKey, testRateLimitKey, true, pendingProcessor)
+	pendingBytes := append([]byte("%PDF-1.7\n"), []byte("PENDING_SCAN_FIXTURE")...)
+	pendingResponse := uploadEvidence(pendingAPI, anonymousResult.CaseReference, "pending.pdf", pendingBytes)
+	if pendingResponse.Code != http.StatusAccepted {
+		t.Fatalf("scanner outage should leave evidence pending, got %d: %s", pendingResponse.Code, pendingResponse.Body.String())
+	}
+	var pendingKey string
+	var pendingScannedAt bool
+	if err := db.QueryRowContext(ctx, "SELECT storage_object_key, scanned_at IS NOT NULL FROM complaint_evidence_objects WHERE complaint_id = $1::uuid AND scan_status = 'pending'", anonymousID).Scan(&pendingKey, &pendingScannedAt); err != nil { t.Fatal(err) }
+	if pendingScannedAt { t.Fatal("pending evidence must not have a scan completion timestamp") }
+	pendingRaw, err := pendingQuarantineRaw.OpenRaw(ctx, pendingKey)
+	if err != nil { t.Fatalf("pending evidence must remain quarantined: %v", err) }
+	pendingCiphertext, err := io.ReadAll(pendingRaw)
+	_ = pendingRaw.Close()
+	if err != nil { t.Fatal(err) }
+	if bytes.Contains(pendingCiphertext, []byte("PENDING_SCAN_FIXTURE")) { t.Fatal("pending evidence was not encrypted at rest") }
+
+	unsupportedResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "unsupported.txt", []byte("not an allowed evidence type"))
+	if unsupportedResponse.Code != http.StatusUnsupportedMediaType {
+		t.Fatalf("unsupported evidence content should be rejected, got %d: %s", unsupportedResponse.Code, unsupportedResponse.Body.String())
+	}
+	emptyResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "empty.pdf", nil)
+	if emptyResponse.Code != http.StatusBadRequest {
+		t.Fatalf("empty evidence file should be rejected, got %d: %s", emptyResponse.Code, emptyResponse.Body.String())
+	}
+
 	statusLookupBody, _ := json.Marshal(map[string]string{"case_reference": anonymousResult.CaseReference})
 	statusResponse := httptest.NewRecorder()
 	complaintAPI.ServeHTTP(statusResponse, newJSONRequest(http.MethodPost, "/api/v1/complaints/status", statusLookupBody))
@@ -787,4 +910,35 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, originalNarrativeCiphertext); err != nil {
 		t.Fatal(err)
 	}
+}
+
+
+type integrationEvidenceScanner struct {
+	clean bool
+	err error
+}
+
+func (s integrationEvidenceScanner) Scan(_ context.Context, source io.Reader) (bool, error) {
+	if _, err := io.Copy(io.Discard, source); err != nil {
+		return false, err
+	}
+	if s.err != nil {
+		return false, s.err
+	}
+	return s.clean, nil
+}
+
+func newIntegrationEvidenceProcessor(t *testing.T, scanner evidence.Scanner) (*evidence.Processor, *evidence.FileStore, *evidence.FileStore) {
+	t.Helper()
+	root := t.TempDir()
+	quarantineRaw, err := evidence.NewFileStore(filepath.Join(root, "quarantine"))
+	if err != nil { t.Fatal(err) }
+	cleanRaw, err := evidence.NewFileStore(filepath.Join(root, "clean"))
+	if err != nil { t.Fatal(err) }
+	key := []byte("0123456789abcdef0123456789ABCDEF")
+	quarantine, err := evidence.NewEncryptedStore(quarantineRaw, key, 3)
+	if err != nil { t.Fatal(err) }
+	clean, err := evidence.NewEncryptedStore(cleanRaw, key, 3)
+	if err != nil { t.Fatal(err) }
+	return &evidence.Processor{Quarantine: quarantine, Clean: clean, Scanner: scanner}, quarantineRaw, cleanRaw
 }
