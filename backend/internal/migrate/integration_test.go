@@ -487,6 +487,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if strings.Contains(cleanEvidenceResponseBody, storedObjectKey) || strings.Contains(cleanEvidenceResponseBody, anonymousResult.CaseReference) {
 		t.Fatal("evidence upload response exposed a storage key or case reference")
 	}
+	var evidenceAuditMetadata string
+	if err := db.QueryRowContext(ctx, "SELECT metadata::text FROM complaint_audit_events WHERE complaint_id = $1::uuid AND action = 'evidence_received'", anonymousID).Scan(&evidenceAuditMetadata); err != nil { t.Fatal(err) }
+	if strings.Contains(evidenceAuditMetadata, "private-proof.pdf") || strings.Contains(evidenceAuditMetadata, anonymousResult.CaseReference) || strings.Contains(evidenceAuditMetadata, storedObjectKey) {
+		t.Fatal("evidence audit metadata must not contain filenames, case references, or storage keys")
+	}
 
 	duplicateEvidenceResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "duplicate.pdf", cleanEvidenceBytes)
 	if duplicateEvidenceResponse.Code != http.StatusConflict {
