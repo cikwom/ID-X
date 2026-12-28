@@ -205,7 +205,7 @@ func (w *PendingScanWorker) retryDelay(attempt int32) time.Duration {
 	if base <= 0 { base = 30 * time.Second }
 	maximum := w.MaxRetryDelay
 	if maximum <= 0 { maximum = time.Hour }
-	exponent := attempt - 1
+	exponent := attempt - 2
 	if exponent < 0 { exponent = 0 }
 	if exponent > 10 { exponent = 10 }
 	if base > maximum { return maximum }
