@@ -203,6 +203,7 @@ type encryptedEvidenceReader struct {
 	objectKey  string
 	version    uint32
 	chunkIndex uint64
+	totalSize  int64
 	current    []byte
 	done       bool
 	terminalErr error
@@ -275,6 +276,13 @@ func (r *encryptedEvidenceReader) loadChunk() error {
 	if err != nil {
 		return errors.New("encrypted evidence authentication failed")
 	}
+	if len(plaintext) == 0 {
+		return errors.New("encrypted evidence contains an empty chunk")
+	}
+	if r.totalSize+int64(len(plaintext)) > MaxEvidenceBytes {
+		return ErrEvidenceTooLarge
+	}
+	r.totalSize += int64(len(plaintext))
 	r.chunkIndex++
 	r.current = plaintext
 	return nil
