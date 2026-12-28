@@ -219,6 +219,7 @@ if (typeof document !== "undefined") {
     let recordingChunks = [];
     let recordingTimer = null;
     let videoHasNoAudio = false;
+    let cameraRequestId = 0;
 
     function stopCameraTracks() {
       if (cameraStream) {
@@ -229,6 +230,7 @@ if (typeof document !== "undefined") {
     }
 
     function closeCamera() {
+      cameraRequestId += 1;
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
         mediaRecorder.stop();
         return;
@@ -243,6 +245,7 @@ if (typeof document !== "undefined") {
     }
 
     async function openCamera(mode) {
+      const requestId = ++cameraRequestId;
       cameraPanel.hidden = false;
       cameraStatus.textContent = "Requesting camera permission. Your camera is not accessed until this action.";
       takePhotoButton.hidden = mode !== "photo";
@@ -258,22 +261,37 @@ if (typeof document !== "undefined") {
       try {
         const constraints = {video:{facingMode:{ideal:"environment"}}, audio:mode === "video"};
         try {
-          cameraStream = await navigator.mediaDevices.getUserMedia(constraints);
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (requestId !== cameraRequestId) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          cameraStream = stream;
           videoHasNoAudio = false;
         } catch (error) {
           if (mode !== "video" || !["NotAllowedError", "PermissionDeniedError"].includes(error?.name)) throw error;
           cameraStatus.textContent = "Microphone access was not granted. Trying camera-only video recording…";
-          cameraStream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+          const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+          if (requestId !== cameraRequestId) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          cameraStream = stream;
           videoHasNoAudio = true;
         }
         cameraVideo.srcObject = cameraStream;
         await cameraVideo.play();
+        if (requestId !== cameraRequestId) {
+          stopCameraTracks();
+          return;
+        }
         cameraStatus.textContent = mode === "photo"
           ? "Camera is ready. Check the preview and capture only when safe."
           : videoHasNoAudio
             ? "Camera is ready. Microphone access was not granted; this recording will have no audio."
             : "Camera and microphone are ready. Recording starts only when you press Start video recording.";
       } catch (error) {
+        if (requestId !== cameraRequestId) return;
         stopCameraTracks();
         cameraStatus.textContent = cameraErrorMessage(error);
         takePhotoButton.hidden = true;
