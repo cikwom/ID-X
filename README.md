@@ -193,10 +193,11 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
 - [x] Add PostgreSQL-backed distributed rate limits for complaint submissions and case-status lookups, using short-lived HMAC fingerprints rather than raw IP addresses.
 - [x] Add the empty retention-policy registry, legal-hold protection, and data-subject request register without activating retention durations or automated deletion.
-- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, encrypted evidence storage, audited evidence retrieval, and verified agency referral before live use.
+- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, audited evidence retrieval, and verified agency referral before live use.
 - [x] Add a private filesystem storage foundation with opaque keys, restrictive permissions, streaming size limits, content-signature checks, and SHA-256 metadata; this is not yet wired to HTTP uploads or the evidence manifest.
 - [x] Add a ClamAV daemon scanner adapter and quarantine pipeline; scanner errors remain pending/quarantined and infected files are never promoted to clean storage.
-- [ ] Add encryption at rest and production-ready shared storage, then connect uploads to the evidence manifest, transactional scan status, authorised/audited retrieval, retention/deletion, and backup/restore.
+- [x] Add a chunked AES-256-GCM evidence store with per-chunk authentication and an authenticated footer binding size, chunk count, and SHA-256; add a dedicated encryption key and key-version configuration plus manifest key-version metadata. The API does not instantiate this store yet.
+- [ ] Add production-ready shared storage and wire encrypted quarantine/clean stores into uploads, the evidence manifest, transactional scan status, authorised/audited retrieval, retention/deletion, and backup/restore.
 - [ ] Complete incident capture UX: secure upload handling, encrypted evidence storage, audited evidence retrieval, geographic map display/drag-to-place after privacy review, and clear provenance labels.
 - [x] Add manual coordinate-pin entry/correction without third-party map tiles; pin coordinates remain encrypted by the API.
 - [x] Add user-initiated camera/photo/video/file selection with local previews only; no file bytes are uploaded or included in complaint requests.
@@ -207,8 +208,8 @@ The anonymous path does not request contact details and does not create a confid
 
 ## Next implementation sequence
 
-1. Add encrypted-at-rest evidence storage and explicit configuration; keep the filesystem adapter development-only until reviewed.
-2. Connect uploads to the evidence manifest, ClamAV quarantine/scan transitions, role-restricted audited retrieval, and failure-safe transactions.
+1. Instantiate encrypted quarantine and clean stores from explicit configuration, then connect uploads to the evidence manifest and ClamAV quarantine/scan transitions transactionally.
+2. Add role-restricted audited evidence retrieval; validate the authenticated stream footer before any bytes are sent to a requester.
 3. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage.
 4. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
 5. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
