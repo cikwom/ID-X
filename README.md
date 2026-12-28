@@ -194,10 +194,11 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Add PostgreSQL-backed distributed rate limits for complaint submissions and case-status lookups, using short-lived HMAC fingerprints rather than raw IP addresses.
 - [x] Add the empty retention-policy registry, legal-hold protection, and data-subject request register without activating retention durations or automated deletion.
 - [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, audited evidence retrieval, and verified agency referral before live use.
-- [x] Add a private filesystem storage foundation with opaque keys, restrictive permissions, streaming size limits, content-signature checks, and SHA-256 metadata; this is not yet wired to HTTP uploads or the evidence manifest.
+- [x] Add private filesystem storage with opaque keys, restrictive permissions, streaming size limits, content-signature checks, and SHA-256 metadata; the opt-in upload API now writes encrypted evidence to separate quarantine/clean roots and records the manifest transactionally.
 - [x] Add a ClamAV daemon scanner adapter and quarantine pipeline; scanner errors remain pending/quarantined and infected files are never promoted to clean storage.
-- [x] Add a chunked AES-256-GCM evidence store with per-chunk authentication and an authenticated footer binding size, chunk count, and SHA-256; add a dedicated encryption key and key-version configuration plus manifest key-version metadata. The API does not instantiate this store yet.
-- [ ] Add production-ready shared storage and wire encrypted quarantine/clean stores into uploads, the evidence manifest, transactional scan status, authorised/audited retrieval, retention/deletion, and backup/restore.
+- [x] Add chunked AES-256-GCM evidence storage with per-chunk authentication and an authenticated footer binding size, chunk count, and SHA-256; add dedicated encryption-key configuration and immutable manifest key-version metadata. The API instantiates encrypted quarantine and clean stores only when explicitly configured.
+- [x] Add the case-reference-based multipart evidence upload API, ClamAV scan transitions, pending/rejected quarantine handling, duplicate and aggregate-size limits, and transactional manifest/audit writes. Uploads remain disabled by default.
+- [ ] Add a pending-scan retry worker, production-ready shared storage, role-restricted audited retrieval, retention/deletion, and backup/restore.
 - [ ] Complete incident capture UX: secure upload handling, encrypted evidence storage, audited evidence retrieval, geographic map display/drag-to-place after privacy review, and clear provenance labels.
 - [x] Add manual coordinate-pin entry/correction without third-party map tiles; pin coordinates remain encrypted by the API.
 - [x] Add user-initiated camera/photo/video/file selection with local previews only; no file bytes are uploaded or included in complaint requests.
@@ -208,12 +209,13 @@ The anonymous path does not request contact details and does not create a confid
 
 ## Next implementation sequence
 
-1. Instantiate encrypted quarantine and clean stores from explicit configuration, then connect uploads to the evidence manifest and ClamAV quarantine/scan transitions transactionally.
-2. Add role-restricted audited evidence retrieval; validate the authenticated stream footer before any bytes are sent to a requester.
-3. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage.
-4. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
-5. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
-6. Complete qualified Nigerian privacy/legal review, administrator MFA/session safeguards, independent security review, and incident-response readiness before any live use.
+1. Add a retry worker for pending scans, with row-locking, integrity checks, and fail-closed recovery.
+2. Add role-restricted evidence listing and download with append-only access auditing; verify the full authenticated stream before returning any bytes.
+3. Connect the browser's local previews to the upload endpoint and show clean, pending, and rejected states safely.
+4. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage and production-ready shared storage.
+5. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
+6. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
+7. Complete qualified Nigerian privacy/legal review, administrator MFA/session safeguards, independent security review, and incident-response readiness before any live use.
 
 See docs/private-evidence-storage-design.md for the current implementation boundary and remaining safeguards.
 
