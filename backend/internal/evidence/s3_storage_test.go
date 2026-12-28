@@ -84,7 +84,13 @@ func TestS3RawStoreRejectsUnsafeKeysAndInvalidEndpoints(t *testing.T) {
 		}
 	}
 	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		w.WriteHeader(http.StatusOK)
+		if r.Method == http.MethodHead { w.WriteHeader(http.StatusOK); return }
+		if r.Method == http.MethodGet && r.URL.Query().Has("versioning") {
+			w.Header().Set("Content-Type", "application/xml")
+			_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>`))
+			return
+		}
+		w.WriteHeader(http.StatusNotFound)
 	}))
 	defer server.Close()
 	store, err := NewS3RawStore(context.Background(), server.URL, "us-east-1", "id-x-clean", "clean", "key", "secret")
@@ -137,12 +143,6 @@ func TestEncryptedStoreWrapsS3ObjectsBeforePersistence(t *testing.T) {
 			}
 			w.Header().Set("ETag", "\"encrypted-etag\"")
 			w.WriteHeader(http.StatusOK)
-		case http.MethodGet:
-			mu.Lock()
-			data := append([]byte(nil), stored...)
-			mu.Unlock()
-			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-			_, _ = w.Write(data)
 		default:
 			w.WriteHeader(http.StatusNoContent)
 		}
