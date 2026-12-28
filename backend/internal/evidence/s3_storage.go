@@ -66,7 +66,7 @@ func NewS3RawStore(ctx context.Context, endpoint, region, bucket, prefix, access
 	if err != nil {
 		return nil, fmt.Errorf("verify evidence bucket versioning: %w", err)
 	}
-	if versioning.Status == nil || string(*versioning.Status) != "Enabled" {
+	if string(versioning.Status) != "Enabled" {
 		return nil, errors.New("evidence bucket versioning must be enabled before the bucket can be used")
 	}
 	return store, nil
