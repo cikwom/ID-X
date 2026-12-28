@@ -129,6 +129,8 @@ func TestDetectMediaTypeUsesFileSignatures(t *testing.T) {
 		{[]byte("RIFFxxxxWEBPdata"), "image/webp"},
 		{[]byte("....ftypheicdata"), "image/heic"},
 		{[]byte("....ftypisomdata"), "video/mp4"},
+		{[]byte("....ftypM4A data"), ""},
+		{[]byte("....ftypmif1data"), ""},
 		{[]byte("\x1a\x45\xdf\xa3data"), "video/webm"},
 		{[]byte("%PDF-1.7"), "application/pdf"},
 	}
