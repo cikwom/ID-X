@@ -28,6 +28,7 @@ type ObjectInfo struct {
 type ObjectStore interface {
 	Put(context.Context, string, io.Reader, int64) (ObjectInfo, error)
 	Open(context.Context, string) (io.ReadCloser, error)
+	Delete(context.Context, string) error
 }
 
 type FileStore struct {
@@ -227,4 +228,23 @@ func DetectMediaType(prefix []byte) string {
 	default:
 		return ""
 	}
+}
+
+
+func (s *FileStore) Delete(ctx context.Context, key string) error {
+	if err := ctx.Err(); err != nil {
+		return err
+	}
+	path, err := s.objectPath(key)
+	if err != nil {
+		return err
+	}
+	info, err := os.Lstat(path)
+	if err != nil {
+		return err
+	}
+	if !info.Mode().IsRegular() || info.Mode()&os.ModeSymlink != 0 {
+		return errors.New("evidence object is not a regular file")
+	}
+	return os.Remove(path)
 }
