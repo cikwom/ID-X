@@ -1,6 +1,6 @@
 # ID-X Go API
 
-This service provides the Stage 1 public directory API and a feature-gated complaint-intake API. Directory endpoints are read-only; the public report and case-status forms are connected but intake is disabled by default. No evidence upload or agency referral is implemented.
+This service provides the Stage 1 public directory API and a feature-gated complaint-intake API. Directory endpoints are read-only; the public report and case-status forms are connected but intake is disabled by default. A feature-gated multipart evidence upload endpoint is implemented; evidence download/retrieval and agency referral are not.
 
 ## Requirements
 
@@ -126,8 +126,12 @@ Evidence encryption has a separate, opt-in configuration gate:
 - `ID_X_EVIDENCE_STORAGE_ENABLED=true` — validates evidence storage configuration only. It does not enable an upload endpoint or complaint intake.
 - `ID_X_EVIDENCE_ENCRYPTION_KEY` — dedicated base64-encoded 32-byte AES-256 key, distinct from the complaint encryption and rate-limit HMAC keys.
 - `ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION` — explicit positive integer recorded in the evidence manifest; required when the storage gate is enabled.
+- `ID_X_EVIDENCE_QUARANTINE_ROOT` — absolute private directory for encrypted pending/rejected evidence.
+- `ID_X_EVIDENCE_CLEAN_ROOT` — separate, non-overlapping absolute private directory for encrypted clean evidence.
+- `ID_X_EVIDENCE_CLAMAV_ADDRESS` — private/loopback IP and TCP port for clamd; public addresses and DNS names are rejected.
+- `ID_X_EVIDENCE_SCANNER_TIMEOUT_SECONDS` — optional scanner timeout from 1 to 120 seconds; defaults to 30 seconds.
 
-The evidence package now includes chunked AES-256-GCM encryption with a random nonce and authenticated data for each chunk, plus an authenticated footer binding the plaintext size, chunk count, and SHA-256 digest. Migration `0011_evidence_encryption_key_version.sql` adds the key-version column. The API does not yet instantiate this storage or accept uploads. Keep the gate disabled; keyring rotation, shared production storage, upload integration, audited retrieval, retention, and backup/restore remain outstanding.
+The evidence package now includes chunked AES-256-GCM encryption with a random nonce and authenticated data for each chunk, plus an authenticated footer binding the plaintext size, chunk count, and SHA-256 digest. Migration `0011_evidence_encryption_key_version.sql` adds the key-version column. When the storage gate is enabled, the API initializes both encrypted stores and the private ClamAV scanner. Uploads still require `ID_X_COMPLAINT_INTAKE_ENABLED=true`, complaint encryption, and the separate rate-limit HMAC key. Keep both gates disabled during development unless using synthetic test files. The route is `POST /api/v1/complaints/evidence` with multipart fields in order: `case_reference`, then one `file`. The case reference is in the request body, never the URL. Limits are five files and 100 MiB total per complaint. Clean files receive a manifest status of clean; infected files remain rejected in encrypted quarantine; scanner errors remain pending in encrypted quarantine. There is no retry worker or download endpoint yet. Keyring rotation, shared production storage, role-restricted audited retrieval, retention, and backup/restore remain outstanding.
 
 Example PowerShell key generation for a local test session:
 
