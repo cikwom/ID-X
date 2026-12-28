@@ -6,8 +6,8 @@ import (
 	"io"
 	"net/http"
 	"os"
-	"strings"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/cikwom/id-x/backend/internal/evidence"
@@ -120,6 +120,17 @@ func (s *Server) downloadComplaintEvidence(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	defer tx.Rollback()
+
+	var complaintExists bool
+	if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS(SELECT 1 FROM complaints WHERE id = $1::uuid)`, complaintID).Scan(&complaintExists); err != nil {
+		s.logger.Error("evidence download complaint existence check failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "evidence_download_unavailable")
+		return
+	}
+	if !complaintExists {
+		writeError(w, http.StatusNotFound, "complaint_not_found")
+		return
+	}
 
 	var objectKey, mediaType, scanStatus string
 	var byteSize int64
