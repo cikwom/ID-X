@@ -42,7 +42,7 @@ func (s ClamAVScanner) Scan(ctx context.Context, source io.Reader) (bool, error)
 	if err := connection.SetDeadline(deadline); err != nil {
 		return false, fmt.Errorf("set ClamAV deadline: %w", err)
 	}
-	if _, err := io.WriteString(connection, "zINSTREAM\x00"); err != nil {
+	if err := writeAll(connection, []byte("zINSTREAM\x00")); err != nil {
 		return false, fmt.Errorf("start ClamAV stream: %w", err)
 	}
 	buffer := make([]byte, 32*1024)
@@ -54,10 +54,10 @@ func (s ClamAVScanner) Scan(ctx context.Context, source io.Reader) (bool, error)
 		if n > 0 {
 			var length [4]byte
 			binary.BigEndian.PutUint32(length[:], uint32(n))
-			if _, err := connection.Write(length[:]); err != nil {
+			if err := writeAll(connection, length[:]); err != nil {
 				return false, fmt.Errorf("send ClamAV chunk length: %w", err)
 			}
-			if _, err := connection.Write(buffer[:n]); err != nil {
+			if err := writeAll(connection, buffer[:n]); err != nil {
 				return false, fmt.Errorf("send ClamAV chunk: %w", err)
 			}
 		}
@@ -71,10 +71,10 @@ func (s ClamAVScanner) Scan(ctx context.Context, source io.Reader) (bool, error)
 			return false, io.ErrNoProgress
 		}
 	}
-	if _, err := connection.Write([]byte{0, 0, 0, 0}); err != nil {
+	if err := writeAll(connection, []byte{0, 0, 0, 0}); err != nil {
 		return false, fmt.Errorf("finish ClamAV stream: %w", err)
 	}
-	response, err := bufio.NewReader(io.LimitReader(connection, 4096)).ReadString('\n')
+	response, err := bufio.NewReader(io.LimitReader(connection, 4096)).ReadString(0)
 	if err != nil {
 		return false, fmt.Errorf("read ClamAV result: %w", err)
 	}
@@ -87,4 +87,21 @@ func (s ClamAVScanner) Scan(ctx context.Context, source io.Reader) (bool, error)
 	default:
 		return false, fmt.Errorf("ClamAV returned an indeterminate result")
 	}
+}
+
+
+func writeAll(destination io.Writer, data []byte) error {
+	for len(data) > 0 {
+		n, err := destination.Write(data)
+		if n > 0 {
+			data = data[n:]
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			return io.ErrShortWrite
+		}
+	}
+	return nil
 }
