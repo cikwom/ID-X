@@ -88,3 +88,40 @@ test("keeps files local when upload is unavailable and rejects missing case refe
     throw new Error("must not be called");
   }), /accepted case reference/);
 });
+
+
+test("keeps files local when an accepted HTTP status has no evidence ID", async () => {
+  const evidence = new Blob(["uncertain receipt"], {type:"image/jpeg"});
+  Object.defineProperty(evidence, "name", {value:"photo.jpg"});
+  const results = await uploadEvidenceFiles("IDX-" + "D".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({scan_status:"pending"}), {
+      status:202, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, false);
+  assert.match(results[0].message, /did not confirm a valid evidence receipt/);
+});
+
+test("keeps files local when HTTP status and scan state disagree", async () => {
+  const evidence = new Blob(["mismatched receipt"], {type:"application/pdf"});
+  Object.defineProperty(evidence, "name", {value:"proof.pdf"});
+  const results = await uploadEvidenceFiles("IDX-" + "E".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({evidence_id:"evidence-id", scan_status:"clean"}), {
+      status:422, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, false);
+});
+
+
+test("accepts a complete rejected receipt without treating it as clean", async () => {
+  const evidence = new Blob(["rejected content"], {type:"application/pdf"});
+  Object.defineProperty(evidence, "name", {value:"rejected.pdf"});
+  const results = await uploadEvidenceFiles("IDX-" + "F".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({evidence_id:"evidence-receipt-id", scan_status:"rejected"}), {
+      status:422, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, true);
+  assert.equal(results[0].scanStatus, "rejected");
+});

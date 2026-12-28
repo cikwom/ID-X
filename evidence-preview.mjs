@@ -61,12 +61,22 @@ export async function uploadEvidenceFiles(caseReference, files, fetchImpl = fetc
         headers: {Accept: "application/json"}
       });
       const result = await response.json().catch(() => ({}));
+      const receipt = result && typeof result === "object" ? result : {};
+      const acceptedStatuses = new Map([[201, "clean"], [202, "pending"], [422, "rejected"]]);
+      const expectedScanStatus = acceptedStatuses.get(response.status);
+      const scanStatus = receipt.scan_status;
       if (!response.ok && response.status !== 422) {
-        results.push({file, stored: false, message: file.name + ": " + (result.error || "upload failed") + "."});
+        results.push({file, stored: false, message: file.name + ": " + (receipt.error || "upload failed") + "."});
         continue;
       }
-      const scanStatus = result.scan_status || "pending";
-      results.push({file, stored: true, scanStatus, message: file.name + ": " + scanStatus.replaceAll("_", " ") + "."});
+      if (!expectedScanStatus || typeof receipt.evidence_id !== "string" || !receipt.evidence_id.trim() || scanStatus !== expectedScanStatus) {
+        results.push({
+          file, stored: false,
+          message: file.name + ": the server did not confirm a valid evidence receipt. Keep this file on this device and verify the case before retrying."
+        });
+        continue;
+      }
+      results.push({file, stored: true, evidenceId: receipt.evidence_id, scanStatus, message: file.name + ": " + scanStatus.replaceAll("_", " ") + "."});
     } catch {
       results.push({file, stored: false, message: file.name + ": network error; kept on this device for retry."});
     }
