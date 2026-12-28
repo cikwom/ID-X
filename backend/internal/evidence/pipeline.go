@@ -108,3 +108,12 @@ func evidenceStorageRoot(store ObjectStore) string {
 	}
 	return ""
 }
+
+func (p Processor) KeyVersion() (uint32, bool) {
+	quarantine, quarantineOK := p.Quarantine.(*EncryptedStore)
+	clean, cleanOK := p.Clean.(*EncryptedStore)
+	if !quarantineOK || !cleanOK || quarantine.version == 0 || quarantine.version != clean.version {
+		return 0, false
+	}
+	return quarantine.version, true
+}
