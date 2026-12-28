@@ -1087,7 +1087,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := evidence.ValidateManifestKeyVersions(ctx, db, keyringProcessor); err != nil {
 		t.Fatalf("keyring should cover all existing evidence manifests: %v", err)
 	}
-	verifiedResult, err := keyringProcessor.Ingest(ctx, bytes.NewReader([]byte("%PDF-1.7\\nrestore verification fixture")))
+	verifiedResult, err := keyringProcessor.Ingest(ctx, bytes.NewReader([]byte("%PDF-1.7\nrestore verification fixture")))
 	if err != nil || verifiedResult.Status != evidence.ScanClean {
 		t.Fatalf("create clean object for restore verification: status=%s err=%v", verifiedResult.Status, err)
 	}
