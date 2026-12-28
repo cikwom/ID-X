@@ -82,6 +82,7 @@ function showDashboard(user) {
   currentRole = user.role;
   if (retentionWorkspace) retentionWorkspace.hidden = currentRole !== "platform_admin";
   if (retentionResults) retentionResults.replaceChildren();
+  if (retentionStatus) retentionStatus.textContent = "No retention review has been run in this session.";
   queueList.replaceChildren();
   const canSubmit = ["platform_admin", "directory_manager"].includes(currentRole);
   document.querySelector("#submit-workspace").hidden = !canSubmit;
