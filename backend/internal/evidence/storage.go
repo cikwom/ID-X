@@ -17,7 +17,7 @@ const (
 	MaxEvidenceBytes int64 = 100 << 20
 	EvidenceChunkSize int64 = 64 << 10
 	maxEvidenceChunks int64 = (MaxEvidenceBytes + EvidenceChunkSize - 1) / EvidenceChunkSize
-	MaxStoredEvidenceBytes int64 = MaxEvidenceBytes + maxEvidenceChunks*(4+12+16) + 16
+	MaxStoredEvidenceBytes int64 = MaxEvidenceBytes + maxEvidenceChunks*(4+12+16) + 80
 )
 
 var ErrInvalidObjectKey = errors.New("invalid evidence object key")
