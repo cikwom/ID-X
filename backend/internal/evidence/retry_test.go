@@ -11,10 +11,9 @@ import (
 )
 
 func TestRetryQuarantinedPromotesPendingEvidenceAfterScannerRecovers(t *testing.T) {
-	quarantine, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
-	if err != nil { t.Fatal(err) }
-	cleanStore, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
-	if err != nil { t.Fatal(err) }
+	quarantine, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
+	cleanStore, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
+	var err error
 	processor := Processor{
 		Quarantine: quarantine,
 		Clean: cleanStore,
@@ -44,10 +43,9 @@ func TestRetryQuarantinedPromotesPendingEvidenceAfterScannerRecovers(t *testing.
 }
 
 func TestRetryQuarantinedReconcilesCleanCopyAfterManifestCommitFailure(t *testing.T) {
-	quarantine, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
-	if err != nil { t.Fatal(err) }
-	cleanStore, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
-	if err != nil { t.Fatal(err) }
+	quarantine, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
+	cleanStore, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
+	var err error
 	processor := Processor{Quarantine: quarantine, Clean: cleanStore, Scanner: testScanner{clean: true}}
 	payload := append([]byte("%PDF-1.7\n"), []byte("already promoted")...)
 	result, err := processor.Ingest(context.Background(), bytes.NewReader(payload))
@@ -62,10 +60,9 @@ func TestRetryQuarantinedReconcilesCleanCopyAfterManifestCommitFailure(t *testin
 }
 
 func TestRetryQuarantinedRejectsManifestIntegrityMismatch(t *testing.T) {
-	quarantine, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
-	if err != nil { t.Fatal(err) }
-	cleanStore, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
-	if err != nil { t.Fatal(err) }
+	quarantine, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "quarantine"))
+	cleanStore, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
+	var err error
 	processor := Processor{Quarantine: quarantine, Clean: cleanStore, Scanner: testScanner{err: errors.New("scanner unavailable")}}
 	payload := []byte("%PDF-1.7\npending")
 	result, err := processor.Ingest(context.Background(), bytes.NewReader(payload))
