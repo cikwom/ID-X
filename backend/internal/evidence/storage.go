@@ -138,15 +138,21 @@ func (s *FileStore) put(ctx context.Context, key string, source io.Reader, limit
 		return result, fmt.Errorf("secure evidence shard permissions: %w", err)
 	}
 
-	file, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0600)
+	file, err := os.CreateTemp(directory, ".evidence-*")
 	if err != nil {
-		return result, fmt.Errorf("create private evidence object: %w", err)
+		return result, fmt.Errorf("create private evidence staging object: %w", err)
+	}
+	temporaryPath := file.Name()
+	if err := file.Chmod(0600); err != nil {
+		_ = file.Close()
+		_ = os.Remove(temporaryPath)
+		return result, fmt.Errorf("secure private evidence staging permissions: %w", err)
 	}
 	committed := false
 	defer func() {
 		_ = file.Close()
 		if !committed {
-			_ = os.Remove(path)
+			_ = os.Remove(temporaryPath)
 		}
 	}()
 
@@ -200,7 +206,14 @@ func (s *FileStore) put(ctx context.Context, key string, source io.Reader, limit
 		return result, fmt.Errorf("sync private evidence object: %w", err)
 	}
 	if err := file.Close(); err != nil {
-		return result, fmt.Errorf("close private evidence object: %w", err)
+		return result, fmt.Errorf("close private evidence staging object: %w", err)
+	}
+	if err := os.Link(temporaryPath, path); err != nil {
+		return result, fmt.Errorf("publish private evidence object without overwrite: %w", err)
+	}
+	if err := os.Remove(temporaryPath); err != nil {
+		_ = os.Remove(path)
+		return result, fmt.Errorf("remove private evidence staging object: %w", err)
 	}
 	copy(result.SHA256[:], hash.Sum(nil))
 	committed = true
