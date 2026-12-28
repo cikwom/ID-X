@@ -18,8 +18,8 @@ func TestClamAVScannerStreamsAndInterpretsResults(t *testing.T) {
 		response string
 		wantClean bool
 	}{
-		{name: "clean", response: "stream: OK\n", wantClean: true},
-		{name: "infected", response: "stream: Eicar-Test-Signature FOUND\n", wantClean: false},
+		{name: "clean", response: "stream: OK\x00", wantClean: true},
+		{name: "infected", response: "stream: Eicar-Test-Signature FOUND\x00", wantClean: false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			listener, err := net.Listen("tcp", "127.0.0.1:0")
