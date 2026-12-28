@@ -3,6 +3,7 @@ package config
 import (
 	"bytes"
 	"encoding/base64"
+	"encoding/json"
 	"fmt"
 	"net"
 	"net/url"
@@ -21,6 +22,7 @@ type Config struct {
 	RateLimitHMACKey       []byte
 	EvidenceStorageEnabled bool
 	EvidenceEncryptionKey []byte
+	EvidenceEncryptionKeys map[uint32][]byte
 	EvidenceEncryptionKeyVersion uint32
 	EvidenceQuarantineRoot string
 	EvidenceCleanRoot string
@@ -90,36 +92,87 @@ func Load() (Config, error) {
 	evidenceStorageEnabled := evidenceStorageValue == "true"
 
 	evidenceKeyValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_ENCRYPTION_KEY"))
-	var evidenceEncryptionKey []byte
-	if evidenceKeyValue != "" {
-		decoded, err := base64.StdEncoding.DecodeString(evidenceKeyValue)
-		if err != nil || len(decoded) != 32 {
-			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be base64-encoded 32-byte key material")
-		}
-		evidenceEncryptionKey = decoded
-	}
 	versionValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION"))
-	var evidenceEncryptionKeyVersion uint64
-	if versionValue != "" {
-		parsed, err := strconv.ParseInt(versionValue, 10, 32)
-		if err != nil || parsed <= 0 {
-			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive signed 32-bit integer")
+	keyringValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_ENCRYPTION_KEYS"))
+	activeVersionValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION"))
+	var evidenceEncryptionKey []byte
+	var evidenceEncryptionKeys = make(map[uint32][]byte)
+	var evidenceEncryptionKeyVersion uint32
+
+	if keyringValue != "" {
+		if evidenceKeyValue != "" || versionValue != "" {
+			return Config{}, fmt.Errorf("use either ID_X_EVIDENCE_ENCRYPTION_KEYS with ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION or the legacy single-key variables, not both")
 		}
-		evidenceEncryptionKeyVersion = uint64(parsed)
-	} else if len(evidenceEncryptionKey) > 0 && !evidenceStorageEnabled {
-		evidenceEncryptionKeyVersion = 1
+		if activeVersionValue == "" {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION is required with an evidence keyring")
+		}
+		var encodedKeys map[string]string
+		if err := json.Unmarshal([]byte(keyringValue), &encodedKeys); err != nil || len(encodedKeys) == 0 {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEYS must be a JSON object mapping positive versions to base64 32-byte keys")
+		}
+		for versionText, encodedKey := range encodedKeys {
+			parsed, err := strconv.ParseUint(versionText, 10, 32)
+			if err != nil || parsed == 0 {
+				return Config{}, fmt.Errorf("evidence keyring versions must be positive 32-bit integers")
+			}
+			key, err := base64.StdEncoding.DecodeString(encodedKey)
+			if err != nil || len(key) != 32 {
+				return Config{}, fmt.Errorf("every evidence keyring value must be base64-encoded 32-byte key material")
+			}
+			version := uint32(parsed)
+			if _, exists := evidenceEncryptionKeys[version]; exists {
+				return Config{}, fmt.Errorf("evidence keyring contains duplicate numeric key versions")
+			}
+			evidenceEncryptionKeys[version] = key
+		}
+		parsedActive, err := strconv.ParseUint(activeVersionValue, 10, 32)
+		if err != nil || parsedActive == 0 {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION must be a positive 32-bit integer")
+		}
+		evidenceEncryptionKeyVersion = uint32(parsedActive)
+		var ok bool
+		evidenceEncryptionKey, ok = evidenceEncryptionKeys[evidenceEncryptionKeyVersion]
+		if !ok {
+			return Config{}, fmt.Errorf("active evidence encryption key version is missing from ID_X_EVIDENCE_ENCRYPTION_KEYS")
+		}
+	} else {
+		if activeVersionValue != "" {
+			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION requires ID_X_EVIDENCE_ENCRYPTION_KEYS")
+		}
+		if evidenceKeyValue != "" {
+			decoded, err := base64.StdEncoding.DecodeString(evidenceKeyValue)
+			if err != nil || len(decoded) != 32 {
+				return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be base64-encoded 32-byte key material")
+			}
+			evidenceEncryptionKey = decoded
+		}
+		if versionValue != "" {
+			parsed, err := strconv.ParseUint(versionValue, 10, 32)
+			if err != nil || parsed == 0 {
+				return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive 32-bit integer")
+			}
+			evidenceEncryptionKeyVersion = uint32(parsed)
+		} else if len(evidenceEncryptionKey) > 0 && !evidenceStorageEnabled {
+			evidenceEncryptionKeyVersion = 1
+		}
+		if len(evidenceEncryptionKey) == 32 && evidenceEncryptionKeyVersion > 0 {
+			evidenceEncryptionKeys[evidenceEncryptionKeyVersion] = append([]byte(nil), evidenceEncryptionKey...)
+		}
 	}
-	if evidenceStorageEnabled && len(evidenceEncryptionKey) != 32 {
-		return Config{}, fmt.Errorf("evidence storage requires ID_X_EVIDENCE_ENCRYPTION_KEY")
+
+	if evidenceStorageEnabled && len(evidenceEncryptionKeys) == 0 {
+		return Config{}, fmt.Errorf("evidence storage requires ID_X_EVIDENCE_ENCRYPTION_KEY or an ID_X_EVIDENCE_ENCRYPTION_KEYS keyring")
 	}
 	if evidenceStorageEnabled && evidenceEncryptionKeyVersion == 0 {
-		return Config{}, fmt.Errorf("evidence storage requires ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION")
+		return Config{}, fmt.Errorf("evidence storage requires an active evidence encryption key version")
 	}
-	if len(evidenceEncryptionKey) == 32 && len(complaintEncryptionKey) == 32 && bytes.Equal(evidenceEncryptionKey, complaintEncryptionKey) {
-		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the complaint encryption key")
-	}
-	if len(evidenceEncryptionKey) == 32 && len(rateLimitHMACKey) == 32 && bytes.Equal(evidenceEncryptionKey, rateLimitHMACKey) {
-		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the rate-limit HMAC key")
+	for _, key := range evidenceEncryptionKeys {
+		if len(complaintEncryptionKey) == 32 && bytes.Equal(key, complaintEncryptionKey) {
+			return Config{}, fmt.Errorf("every evidence encryption key must be different from the complaint encryption key")
+		}
+		if len(rateLimitHMACKey) == 32 && bytes.Equal(key, rateLimitHMACKey) {
+			return Config{}, fmt.Errorf("every evidence encryption key must be different from the rate-limit HMAC key")
+		}
 	}
 
 	evidenceStorageBackend := strings.ToLower(strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_STORAGE_BACKEND")))
@@ -180,6 +233,7 @@ func Load() (Config, error) {
 		RateLimitHMACKey:       rateLimitHMACKey,
 		EvidenceStorageEnabled: evidenceStorageEnabled,
 		EvidenceEncryptionKey: evidenceEncryptionKey,
+		EvidenceEncryptionKeys: evidenceEncryptionKeys,
 		EvidenceEncryptionKeyVersion: uint32(evidenceEncryptionKeyVersion),
 		EvidenceQuarantineRoot: evidenceQuarantineRoot,
 		EvidenceCleanRoot: evidenceCleanRoot,
