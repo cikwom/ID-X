@@ -152,7 +152,7 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 				"error_code": "retry_failed",
 			})
 			if _, err := tx.ExecContext(ctx, `INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
-				VALUES ($1::uuid, 'system', 'evidence_scan_retry_scheduled', 'pending', $2::jsonb)`,
+				VALUES ($1::uuid, 'system', 'evidence_scan_retry_scheduled', 'success', $2::jsonb)`,
 				record.ComplaintID, retryAudit); err != nil {
 				_ = tx.Rollback()
 				return processed, fmt.Errorf("audit pending evidence retry schedule: %w", err)
