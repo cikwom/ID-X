@@ -125,3 +125,56 @@ func TestLoadRejectsReusedComplaintEncryptionKey(t *testing.T) {
 		t.Fatal("expected encryption and rate-limit keys to be independent")
 	}
 }
+
+
+func TestEvidenceStorageIsDisabledWithoutExplicitConfiguration(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "")
+	cfg, err := Load()
+	if err != nil { t.Fatal(err) }
+	if cfg.EvidenceStorageEnabled || len(cfg.EvidenceEncryptionKey) != 0 || cfg.EvidenceEncryptionKeyVersion != 0 {
+		t.Fatalf("evidence storage must remain disabled by default: %+v", cfg)
+	}
+}
+
+func TestEvidenceStorageRequiresDedicatedKeyAndVersion(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "true")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "")
+	if _, err := Load(); err == nil {
+		t.Fatal("enabled evidence storage must require its encryption key")
+	}
+
+	key := make([]byte, 32)
+	for i := range key { key[i] = byte(100 + i) }
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	if _, err := Load(); err == nil {
+		t.Fatal("enabled evidence storage must require an explicit key version")
+	}
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "7")
+	cfg, err := Load()
+	if err != nil { t.Fatal(err) }
+	if !cfg.EvidenceStorageEnabled || cfg.EvidenceEncryptionKeyVersion != 7 || string(cfg.EvidenceEncryptionKey) != string(key) {
+		t.Fatalf("evidence encryption configuration was not loaded correctly: %+v", cfg)
+	}
+}
+
+func TestEvidenceStorageRejectsInvalidKeyAndVersion(t *testing.T) {
+	t.Setenv("DATABASE_URL", "postgres://test:test@localhost:5432/test")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "false")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", "not-base64!")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "1")
+	if _, err := Load(); err == nil { t.Fatal("invalid evidence encryption key must be rejected") }
+
+	key := make([]byte, 32)
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", base64.StdEncoding.EncodeToString(key))
+	for _, version := range []string{"0", "-1", "not-a-number", "4294967296"} {
+		t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", version)
+		if _, err := Load(); err == nil {
+			t.Fatalf("invalid evidence key version %q must be rejected", version)
+		}
+	}
+}
