@@ -159,6 +159,10 @@ func TestEvidenceStorageRequiresDedicatedKeyAndVersion(t *testing.T) {
 		t.Fatal("enabled evidence storage must require an explicit key version")
 	}
 	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "7")
+	root := t.TempDir()
+	t.Setenv("ID_X_EVIDENCE_QUARANTINE_ROOT", filepath.Join(root, "quarantine"))
+	t.Setenv("ID_X_EVIDENCE_CLEAN_ROOT", filepath.Join(root, "clean"))
+	t.Setenv("ID_X_EVIDENCE_CLAMAV_ADDRESS", "127.0.0.1:3310")
 	cfg, err := Load()
 	if err != nil { t.Fatal(err) }
 	if !cfg.EvidenceStorageEnabled || cfg.EvidenceEncryptionKeyVersion != 7 || string(cfg.EvidenceEncryptionKey) != string(key) {
