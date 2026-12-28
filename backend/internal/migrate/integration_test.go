@@ -826,14 +826,14 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE complaints SET created_at = now() - interval '10 days' WHERE case_reference_hash = $1", anonymousHash[:]); err != nil {
 		t.Fatal(err)
 	}
-	var confidentialID string
-	if err := db.QueryRowContext(ctx, "SELECT id::text FROM complaints WHERE case_reference_hash = $1", confidentialHash[:]).Scan(&confidentialID); err != nil {
+	var heldComplaintID string
+	if err := db.QueryRowContext(ctx, "SELECT id::text FROM complaints WHERE case_reference_hash = $1", confidentialHash[:]).Scan(&heldComplaintID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO complaint_legal_holds (complaint_id, reason_code, placed_by_admin_user_id)
 		VALUES ($1::uuid, 'active_investigation', $2::uuid)
-	`, confidentialID, platformAdminID); err != nil {
+	`, heldComplaintID, platformAdminID); err != nil {
 		t.Fatalf("place synthetic active legal hold: %v", err)
 	}
 	secondRetentionDryRun := httptest.NewRecorder()
