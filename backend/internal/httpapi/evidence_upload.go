@@ -72,8 +72,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 
 	referenceHash := sha256.Sum256([]byte(caseReference))
 	var complaintID, complaintStatus string
-	err = s.db.QueryRowContext(r.Context(), \`SELECT id::text, status
-		FROM complaints WHERE case_reference_hash = $1\`, referenceHash[:]).Scan(&complaintID, &complaintStatus)
+	err = s.db.QueryRowContext(r.Context(), `SELECT id::text, status
+		FROM complaints WHERE case_reference_hash = $1`, referenceHash[:]).Scan(&complaintID, &complaintStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		_ = filePart.Close()
 		writeError(w, http.StatusNotFound, "case_not_found")
@@ -92,8 +92,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 	}
 	var evidenceCount int
 	var existingBytes int64
-	if err := s.db.QueryRowContext(r.Context(), \`SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
-		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid\`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
+	if err := s.db.QueryRowContext(r.Context(), `SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
+		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
 		_ = filePart.Close()
 		s.logger.Error("evidence manifest capacity check failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
@@ -164,8 +164,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 	defer tx.Rollback()
 
 	var lockedComplaintID, lockedComplaintStatus string
-	err = tx.QueryRowContext(r.Context(), \`SELECT id::text, status
-		FROM complaints WHERE case_reference_hash = $1 FOR UPDATE\`, referenceHash[:]).Scan(&lockedComplaintID, &lockedComplaintStatus)
+	err = tx.QueryRowContext(r.Context(), `SELECT id::text, status
+		FROM complaints WHERE case_reference_hash = $1 FOR UPDATE`, referenceHash[:]).Scan(&lockedComplaintID, &lockedComplaintStatus)
 	if errors.Is(err, sql.ErrNoRows) || (err == nil && lockedComplaintID != complaintID) {
 		cleanupObject()
 		writeError(w, http.StatusNotFound, "case_not_found")
@@ -182,8 +182,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusConflict, "case_not_accepting_evidence")
 		return
 	}
-	if err := tx.QueryRowContext(r.Context(), \`SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
-		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid\`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
+	if err := tx.QueryRowContext(r.Context(), `SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
+		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
 		cleanupObject()
 		s.logger.Error("evidence manifest capacity recheck failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
@@ -196,10 +196,10 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 	}
 
 	var duplicate bool
-	if err := tx.QueryRowContext(r.Context(), \`SELECT EXISTS(
+	if err := tx.QueryRowContext(r.Context(), `SELECT EXISTS(
 			SELECT 1 FROM complaint_evidence_objects
 			WHERE complaint_id = $1::uuid AND sha256_digest = $2
-		)\`, complaintID, result.Info.SHA256[:]).Scan(&duplicate); err != nil {
+		)`, complaintID, result.Info.SHA256[:]).Scan(&duplicate); err != nil {
 		cleanupObject()
 		s.logger.Error("evidence duplicate check failed", "error", err)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
@@ -218,10 +218,10 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
 		return
 	}
-	_, err = tx.ExecContext(r.Context(), \`INSERT INTO complaint_evidence_objects (
+	_, err = tx.ExecContext(r.Context(), `INSERT INTO complaint_evidence_objects (
 			id, complaint_id, storage_object_key, sha256_digest, media_type,
 			byte_size, scan_status, encryption_key_version
-		) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending', $7)\`,
+		) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending', $7)`,
 		evidenceID, complaintID, result.ObjectKey, result.Info.SHA256[:], result.Info.MediaType, result.Info.Size, int64(keyVersion))
 	if err != nil {
 		cleanupObject()
@@ -231,9 +231,9 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 	}
 
 	if result.Status == evidence.ScanClean || result.Status == evidence.ScanRejected {
-		updated, updateErr := tx.ExecContext(r.Context(), \`UPDATE complaint_evidence_objects
+		updated, updateErr := tx.ExecContext(r.Context(), `UPDATE complaint_evidence_objects
 			SET scan_status = $2, scanned_at = now()
-			WHERE id = $1::uuid AND scan_status = 'pending'\`,
+			WHERE id = $1::uuid AND scan_status = 'pending'`,
 			evidenceID, string(result.Status))
 		if updateErr != nil {
 			cleanupObject()
@@ -256,8 +256,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		"byte_size": result.Info.Size,
 		"scan_status": string(result.Status),
 	})
-	if _, err := tx.ExecContext(r.Context(), \`INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
-		VALUES ($1::uuid, 'system', 'evidence_received', 'success', $2::jsonb)\`,
+	if _, err := tx.ExecContext(r.Context(), `INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
+		VALUES ($1::uuid, 'system', 'evidence_received', 'success', $2::jsonb)`,
 		complaintID, auditMetadata); err != nil {
 		cleanupObject()
 		s.logger.Error("evidence receipt audit insert failed", "error", err)
