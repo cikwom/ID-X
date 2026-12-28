@@ -1087,6 +1087,24 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := evidence.ValidateManifestKeyVersions(ctx, db, keyringProcessor); err != nil {
 		t.Fatalf("keyring should cover all existing evidence manifests: %v", err)
 	}
+	verifiedResult, err := keyringProcessor.Ingest(ctx, bytes.NewReader([]byte("%PDF-1.7\\nrestore verification fixture")))
+	if err != nil || verifiedResult.Status != evidence.ScanClean {
+		t.Fatalf("create clean object for restore verification: status=%s err=%v", verifiedResult.Status, err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO complaint_evidence_objects
+			(id, complaint_id, storage_object_key, sha256_digest, media_type, byte_size, scan_status, encryption_key_version)
+		VALUES ('00000000-0000-4000-8000-000000000998', $1::uuid, $2, $3, $4, $5, 'pending', 4)
+	`, confidentialID, verifiedResult.ObjectKey, verifiedResult.Info.SHA256[:], verifiedResult.Info.MediaType, verifiedResult.Info.Size); err != nil {
+		t.Fatalf("insert restore-verification fixture manifest: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE complaint_evidence_objects
+		SET scan_status = 'clean', scanned_at = now()
+		WHERE id = '00000000-0000-4000-8000-000000000998'
+	`); err != nil {
+		t.Fatalf("mark restore-verification fixture clean: %v", err)
+	}
 	unknownDigest := sha256.Sum256([]byte("synthetic manifest without object bytes"))
 	if _, err := db.ExecContext(ctx, `
 		INSERT INTO complaint_evidence_objects
@@ -1095,6 +1113,11 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		        $2, 'application/pdf', 10, 'pending', 9)
 	`, confidentialID, unknownDigest[:]); err != nil {
 		t.Fatalf("insert synthetic unsupported key-version manifest: %v", err)
+	}
+	verificationSummary, err := evidence.VerifyManifestObjects(ctx, db, quarantineStore, cleanStore)
+	if err != nil { t.Fatalf("verify restored evidence manifests: %v", err) }
+	if verificationSummary.Verified < 1 || verificationSummary.MissingKey < 1 {
+		t.Fatalf("restore verifier should verify the valid object and report the unsupported key version: %+v", verificationSummary)
 	}
 	if err := evidence.ValidateManifestKeyVersions(ctx, db, keyringProcessor); err == nil {
 		t.Fatal("API startup must fail when a live evidence manifest references a missing key version")
