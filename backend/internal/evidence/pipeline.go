@@ -71,32 +71,28 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 		return result, nil
 	}
 
-	cleanKey, err := NewObjectKey()
-	if err != nil {
-		return result, err
-	}
-	quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
+		quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
 	if err != nil {
 		return result, fmt.Errorf("reopen quarantined evidence: %w", err)
 	}
-	cleanInfo, copyErr := p.Clean.Put(ctx, cleanKey, quarantined, MaxEvidenceBytes)
+	cleanInfo, copyErr := p.Clean.Put(ctx, quarantineKey, quarantined, MaxEvidenceBytes)
 	closeErr = quarantined.Close()
 	if copyErr != nil {
 		return result, fmt.Errorf("promote scanned evidence: %w", copyErr)
 	}
 	if closeErr != nil {
-		_ = p.Clean.Delete(context.Background(), cleanKey)
+		_ = p.Clean.Delete(context.Background(), quarantineKey)
 		return result, fmt.Errorf("close quarantined evidence after promotion: %w", closeErr)
 	}
 	if cleanInfo.Size != info.Size || cleanInfo.SHA256 != info.SHA256 || cleanInfo.MediaType != info.MediaType {
-		_ = p.Clean.Delete(context.Background(), cleanKey)
+		_ = p.Clean.Delete(context.Background(), quarantineKey)
 		return result, errors.New("evidence integrity changed during quarantine promotion")
 	}
 	if err := p.Quarantine.Delete(ctx, quarantineKey); err != nil {
-		_ = p.Clean.Delete(context.Background(), cleanKey)
+		_ = p.Clean.Delete(context.Background(), quarantineKey)
 		return result, fmt.Errorf("remove quarantine copy after promotion: %w", err)
 	}
-	result.ObjectKey = cleanKey
+	result.ObjectKey = quarantineKey
 	result.Status = ScanClean
 	result.Info = cleanInfo
 	return result, nil
