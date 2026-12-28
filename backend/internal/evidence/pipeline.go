@@ -1,0 +1,97 @@
+package evidence
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"io"
+)
+
+type ScanStatus string
+
+const (
+	ScanPending  ScanStatus = "pending"
+	ScanClean    ScanStatus = "clean"
+	ScanRejected ScanStatus = "rejected"
+)
+
+type ProcessResult struct {
+	ObjectKey string
+	Status    ScanStatus
+	Info      ObjectInfo
+}
+
+type Processor struct {
+	Quarantine ObjectStore
+	Clean       ObjectStore
+	Scanner     Scanner
+}
+
+func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult, error) {
+	result := ProcessResult{Status: ScanPending}
+	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
+		return result, errors.New("evidence quarantine, clean storage, and malware scanner are required")
+	}
+	if quarantine, ok := p.Quarantine.(*FileStore); ok {
+		if clean, cleanOK := p.Clean.(*FileStore); cleanOK && quarantine.root == clean.root {
+			return result, errors.New("quarantine and clean evidence storage must be separate")
+		}
+	}
+	quarantineKey, err := NewObjectKey()
+	if err != nil {
+		return result, err
+	}
+	info, err := p.Quarantine.Put(ctx, quarantineKey, source, MaxEvidenceBytes)
+	if err != nil {
+		return result, err
+	}
+	result.ObjectKey = quarantineKey
+	result.Info = info
+
+	quarantined, err := p.Quarantine.Open(ctx, quarantineKey)
+	if err != nil {
+		return result, fmt.Errorf("open quarantined evidence: %w", err)
+	}
+	clean, scanErr := p.Scanner.Scan(ctx, quarantined)
+	closeErr := quarantined.Close()
+	if scanErr != nil {
+		return result, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
+	}
+	if closeErr != nil {
+		return result, fmt.Errorf("close quarantined evidence after scan: %w", closeErr)
+	}
+	if !clean {
+		result.Status = ScanRejected
+		return result, nil
+	}
+
+	cleanKey, err := NewObjectKey()
+	if err != nil {
+		return result, err
+	}
+	quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
+	if err != nil {
+		return result, fmt.Errorf("reopen quarantined evidence: %w", err)
+	}
+	cleanInfo, copyErr := p.Clean.Put(ctx, cleanKey, quarantined, MaxEvidenceBytes)
+	closeErr = quarantined.Close()
+	if copyErr != nil {
+		return result, fmt.Errorf("promote scanned evidence: %w", copyErr)
+	}
+	if closeErr != nil {
+		_ = p.Clean.Delete(context.Background(), cleanKey)
+		return result, fmt.Errorf("close quarantined evidence after promotion: %w", closeErr)
+	}
+	if cleanInfo.Size != info.Size || cleanInfo.SHA256 != info.SHA256 || cleanInfo.MediaType != info.MediaType {
+		_ = p.Clean.Delete(context.Background(), cleanKey)
+		return result, errors.New("evidence integrity changed during quarantine promotion")
+	}
+	if err := p.Quarantine.Delete(ctx, quarantineKey); err != nil {
+		_ = p.Clean.Delete(context.Background(), cleanKey)
+		return result, fmt.Errorf("remove quarantine copy after promotion: %w", err)
+	}
+	result.ObjectKey = cleanKey
+	result.Status = ScanClean
+	result.Info = cleanInfo
+	return result, nil
+}
