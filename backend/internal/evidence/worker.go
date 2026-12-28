@@ -116,7 +116,7 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 		copy(expected.SHA256[:], record.Digest)
 
 		status, scanErr := w.Processor.RescanPending(ctx, record.ObjectKey, expected)
-		if errors.Is(scanErr, context.Canceled) || (errors.Is(scanErr, context.DeadlineExceeded) && ctx.Err() != nil) {
+		if ctx.Err() != nil {
 			_ = tx.Rollback()
 			return processed, ctx.Err()
 		}
@@ -125,6 +125,7 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 				scanErr = errors.New("pending evidence scan did not reach a terminal result")
 			}
 			delay := w.retryDelay(record.ScanAttempts + 1)
+			if delay < time.Millisecond { delay = time.Millisecond }
 			updated, updateErr := tx.ExecContext(ctx, `UPDATE complaint_evidence_objects
 				SET scan_attempt_count = scan_attempt_count + 1,
 				    last_scan_attempt_at = now(),
@@ -158,6 +159,10 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 			    last_scan_error_code = NULL
 			WHERE id = $1::uuid AND scan_status = 'pending'`,
 			record.ID, string(status))
+		if err != nil {
+			_ = tx.Rollback()
+			return processed, fmt.Errorf("record retried evidence scan status: %w", err)
+		}
 		rowsAffected, err := updated.RowsAffected()
 		if err != nil || rowsAffected != 1 {
 			_ = tx.Rollback()
@@ -203,7 +208,12 @@ func (w *PendingScanWorker) retryDelay(attempt int32) time.Duration {
 	exponent := attempt - 1
 	if exponent < 0 { exponent = 0 }
 	if exponent > 10 { exponent = 10 }
-	delay := base * time.Duration(1<<exponent)
+	if base > maximum { return maximum }
+	delay := base
+	for i := int32(0); i < exponent; i++ {
+		if delay > maximum/2 { return maximum }
+		delay *= 2
+	}
 	if delay > maximum { return maximum }
 	return delay
 }
