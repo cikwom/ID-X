@@ -220,6 +220,7 @@ if (typeof document !== "undefined") {
     let recordingTimer = null;
     let videoHasNoAudio = false;
     let cameraRequestId = 0;
+    let discardCurrentRecording = false;
 
     function stopCameraTracks() {
       if (cameraStream) {
@@ -232,6 +233,7 @@ if (typeof document !== "undefined") {
     function closeCamera() {
       cameraRequestId += 1;
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        discardCurrentRecording = true;
         mediaRecorder.stop();
         return;
       }
@@ -339,6 +341,7 @@ if (typeof document !== "undefined") {
         const mimeType = selectRecordingMimeType();
         mediaRecorder = new MediaRecorder(cameraStream, mimeType ? {mimeType} : undefined);
         recordingChunks = [];
+        discardCurrentRecording = false;
         mediaRecorder.addEventListener("dataavailable", event => {
           if (event.data && event.data.size) recordingChunks.push(event.data);
         });
@@ -353,6 +356,8 @@ if (typeof document !== "undefined") {
           const type = (mediaRecorder.mimeType || mimeType || "video/webm").split(";")[0];
           const extension = type.includes("mp4") ? "mp4" : "webm";
           const blob = new Blob(recordingChunks, {type});
+          const shouldKeepRecording = !discardCurrentRecording;
+          discardCurrentRecording = false;
           recordingChunks = [];
           mediaRecorder = null;
           stopCameraTracks();
@@ -360,10 +365,11 @@ if (typeof document !== "undefined") {
           photoButton.disabled = false;
           videoButton.disabled = false;
           stopVideoButton.hidden = true;
-          if (blob.size) {
+          if (shouldKeepRecording && blob.size) {
             const now = Date.now();
             addCapturedFile(new File([blob], "id-x-video-" + now + "." + extension, {type,lastModified:now}));
-          } else cameraStatus.textContent = "No video data was captured. Please try again.";
+          } else if (shouldKeepRecording) cameraStatus.textContent = "No video data was captured. Please try again.";
+          else cameraStatus.textContent = "Recording cancelled and discarded. Nothing was added to your evidence.";
         }, {once:true});
         mediaRecorder.start(1000);
         takePhotoButton.hidden = true;
