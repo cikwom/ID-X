@@ -164,6 +164,12 @@ if (typeof document !== "undefined") {
           const media = document.createElement(kind === "image" ? "img" : "video");
           media.src = url;
           media.alt = kind === "image" ? "Local preview of " + file.name : "";
+          media.addEventListener("error", () => {
+            const note = document.createElement("small");
+            note.className = "evidence-preview-unavailable";
+            note.textContent = "This browser cannot preview this format. The original file remains selected locally.";
+            card.append(note);
+          }, {once:true});
           if (kind === "video") {
             media.controls = true;
             media.playsInline = true;
@@ -421,6 +427,7 @@ if (typeof document !== "undefined") {
       clearPreviews();
     }));
     window.addEventListener("pagehide", () => {
+      discardCurrentRecording = true;
       if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
       stopCameraTracks();
       for (const url of previewUrls) URL.revokeObjectURL(url);
