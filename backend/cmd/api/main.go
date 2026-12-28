@@ -65,12 +65,12 @@ func main() {
 			quarantineRaw = quarantineStore
 			cleanRaw = cleanStore
 		}
-		quarantine, storageErr := evidence.NewEncryptedStore(quarantineRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		quarantine, storageErr := evidence.NewEncryptedStoreWithKeyring(quarantineRaw, cfg.EvidenceEncryptionKeys, cfg.EvidenceEncryptionKeyVersion)
 		if storageErr != nil {
 			logger.Error("evidence quarantine encryption configuration failed", "error", storageErr)
 			os.Exit(1)
 		}
-		cleanStore, storageErr := evidence.NewEncryptedStore(cleanRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		cleanStore, storageErr := evidence.NewEncryptedStoreWithKeyring(cleanRaw, cfg.EvidenceEncryptionKeys, cfg.EvidenceEncryptionKeyVersion)
 		if storageErr != nil {
 			logger.Error("evidence clean encryption configuration failed", "error", storageErr)
 			os.Exit(1)
