@@ -19,6 +19,9 @@ func TestLoadUsesDefaultPort(t *testing.T) {
 	t.Setenv("ID_X_COMPLAINT_ENCRYPTION_KEY", "")
 	t.Setenv("ID_X_COMPLAINT_INTAKE_ENABLED", "")
 	t.Setenv("ID_X_RATE_LIMIT_HMAC_KEY", "")
+	t.Setenv("ID_X_EVIDENCE_STORAGE_ENABLED", "")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY", "")
+	t.Setenv("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION", "")
 	cfg, err := Load()
 	if err != nil {
 		t.Fatal(err)
