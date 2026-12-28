@@ -581,6 +581,9 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if retryStatus != "pending" || retryAttempts != 2 || retryErrorCode != "retry_failed" || !retryScheduled {
 		t.Fatalf("scanner outage did not schedule a bounded retry: status=%s attempts=%d error_code=%s scheduled=%t", retryStatus, retryAttempts, retryErrorCode, retryScheduled)
 	}
+	var retryScheduledAuditCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_audit_events WHERE complaint_id = $1::uuid AND action = 'evidence_scan_retry_scheduled'", anonymousID).Scan(&retryScheduledAuditCount); err != nil { t.Fatal(err) }
+	if retryScheduledAuditCount != 1 { t.Fatalf("expected one retry scheduling audit event, got %d", retryScheduledAuditCount) }
 	time.Sleep(100 * time.Millisecond)
 	retryProcessor.Scanner = integrationEvidenceScanner{clean: true}
 	processed, err = worker.ProcessBatch(ctx)
