@@ -567,18 +567,35 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	retryProcessor := &evidence.Processor{
 		Quarantine: retryQuarantine,
 		Clean: retryClean,
-		Scanner: integrationEvidenceScanner{clean: true},
+		Scanner: integrationEvidenceScanner{err: errors.New("scanner still unavailable")},
 	}
-	worker := &evidence.PendingScanWorker{DB: db, Processor: retryProcessor, BatchSize: 5}
+	worker := &evidence.PendingScanWorker{DB: db, Processor: retryProcessor, BatchSize: 5, RetryBaseDelay: 10 * time.Millisecond, MaxRetryDelay: time.Second}
 	processed, err := worker.ProcessBatch(ctx)
 	if err != nil || processed != 1 {
-		t.Fatalf("pending evidence retry worker processed %d rows, err=%v", processed, err)
+		t.Fatalf("pending evidence retry attempt processed %d rows, err=%v", processed, err)
+	}
+	var retryStatus, retryErrorCode string
+	var retryAttempts int
+	var retryScheduled bool
+	if err := db.QueryRowContext(ctx, "SELECT scan_status, scan_attempt_count, last_scan_error_code, next_scan_at > now() FROM complaint_evidence_objects WHERE storage_object_key = $1", pendingKey).Scan(&retryStatus, &retryAttempts, &retryErrorCode, &retryScheduled); err != nil { t.Fatal(err) }
+	if retryStatus != "pending" || retryAttempts != 2 || retryErrorCode != "retry_failed" || !retryScheduled {
+		t.Fatalf("scanner outage did not schedule a bounded retry: status=%s attempts=%d error_code=%s scheduled=%t", retryStatus, retryAttempts, retryErrorCode, retryScheduled)
+	}
+	if processed, err := worker.ProcessBatch(ctx); err != nil || processed != 0 {
+		t.Fatalf("worker retried before its backoff elapsed: processed=%d err=%v", processed, err)
+	}
+	time.Sleep(20 * time.Millisecond)
+	retryProcessor.Scanner = integrationEvidenceScanner{clean: true}
+	processed, err = worker.ProcessBatch(ctx)
+	if err != nil || processed != 1 {
+		t.Fatalf("pending evidence recovery processed %d rows, err=%v", processed, err)
 	}
 	var retriedStatus string
 	var retriedScannedAt bool
-	if err := db.QueryRowContext(ctx, "SELECT scan_status, scanned_at IS NOT NULL FROM complaint_evidence_objects WHERE storage_object_key = $1", pendingKey).Scan(&retriedStatus, &retriedScannedAt); err != nil { t.Fatal(err) }
-	if retriedStatus != "clean" || !retriedScannedAt {
-		t.Fatalf("pending evidence was not promoted after retry: status=%s scanned=%t", retriedStatus, retriedScannedAt)
+	var retriedAttempts int
+	if err := db.QueryRowContext(ctx, "SELECT scan_status, scanned_at IS NOT NULL, scan_attempt_count FROM complaint_evidence_objects WHERE storage_object_key = $1", pendingKey).Scan(&retriedStatus, &retriedScannedAt, &retriedAttempts); err != nil { t.Fatal(err) }
+	if retriedStatus != "clean" || !retriedScannedAt || retriedAttempts != 3 {
+		t.Fatalf("pending evidence was not promoted after retry: status=%s scanned=%t attempts=%d", retriedStatus, retriedScannedAt, retriedAttempts)
 	}
 	if _, err := pendingQuarantineRaw.OpenRaw(ctx, pendingKey); !os.IsNotExist(err) {
 		t.Fatalf("retried clean evidence should leave quarantine: %v", err)
