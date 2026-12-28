@@ -30,7 +30,7 @@ func ValidateManifestKeyVersions(ctx context.Context, db *sql.DB, processor *Pro
 		if err := rows.Scan(&version); err != nil {
 			return fmt.Errorf("read evidence manifest key version: %w", err)
 		}
-		if version <= 0 || version > int64(^uint32(0)) || !processor.HasKeyVersion(uint32(version)) {
+		if version <= 0 || version > int64(maxEvidenceKeyVersion) || !processor.HasKeyVersion(uint32(version)) {
 			return fmt.Errorf("evidence manifests reference encryption key version %d missing from configured keyring", version)
 		}
 	}
