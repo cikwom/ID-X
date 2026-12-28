@@ -145,6 +145,18 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 				}
 				return processed, errors.New("pending evidence retry schedule affected an unexpected number of rows")
 			}
+			retryAudit, _ := json.Marshal(map[string]any{
+				"evidence_id": record.ID,
+				"scan_attempt": record.ScanAttempts + 1,
+				"retry_after_ms": delay.Milliseconds(),
+				"error_code": "retry_failed",
+			})
+			if _, err := tx.ExecContext(ctx, `INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
+				VALUES ($1::uuid, 'system', 'evidence_scan_retry_scheduled', 'pending', $2::jsonb)`,
+				record.ComplaintID, retryAudit); err != nil {
+				_ = tx.Rollback()
+				return processed, fmt.Errorf("audit pending evidence retry schedule: %w", err)
+			}
 			if err := tx.Commit(); err != nil {
 				return processed, fmt.Errorf("commit pending evidence retry schedule: %w", err)
 			}
