@@ -237,7 +237,18 @@ Implementation decisions should be documented as the project evolves. Keep chang
 
 **Priority lock:** Until the camera/incident-capture and fake-report/fair-review work below is complete, do not start unrelated Stage 3 work (including production storage operations, backup/restore, agency referrals, deployment, or launch work). Keep complaint intake and evidence uploads disabled by default. Do not use real complainant data or real evidence in development tests.
 
-### Camera and incident capture — implementation exists; verification is not complete
+### Camera and incident capture — live camera workflow added; real-device verification outstanding
+
+- [x] Add a user-initiated live camera session using the browser MediaDevices API, with a live preview and explicit photo capture.
+- [x] Add user-initiated video recording with MediaRecorder, a 60-second automatic stop, and a safe stop-and-keep action.
+- [x] Request camera/microphone access only after the user selects photo or video capture; retry video with camera-only access when microphone permission is denied.
+- [x] Explain insecure-context, unsupported-browser, permission-denied, missing-camera, and camera-in-use cases; retain the native device-capture fallback where live camera APIs are unavailable.
+- [x] Stop camera tracks on close and page navigation; keep captured media in the existing local preview until the accepted-case upload workflow runs.
+- [x] Add unit tests for recording format selection and camera permission/device error messages.
+- [ ] Verify the complete workflow on an actual laptop and phone browser, including permission allow/deny/revoke, photo capture, video start/stop, playback, upload and scan outcomes.
+- [ ] Add automated browser-level tests for camera stream lifecycle and UI interactions using mocked media devices and recorder APIs.
+
+The current implementation previously relied only on hidden file inputs with capture hints. That did not guarantee a live camera interface or video recording on laptop browsers. The live camera workflow now exists in code, but it is **not yet verified on physical devices**. Camera access requires a secure context (HTTPS or localhost) and browser/device support. If live camera access is unavailable, the interface falls back to the native capture/file picker. Video requests microphone access; if microphone permission is denied but camera permission remains available, the app retries as a silent video.
 
 Current implementation already includes user-initiated camera/photo/video/file selection, local previews, optional GPS capture after a user action, manual location provenance, device timezone, incident-time precision, and encrypted coordinate/provenance database foundations. The browser uploads selected files only after the complaint API confirms acceptance; evidence receipts are checked before the browser clears local files. Evidence then follows the configured quarantine, malware-scan, and clean/pending/rejected workflow. These are implementation claims, not proof that real laptop and phone camera experiences work.
 
