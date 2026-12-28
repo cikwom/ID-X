@@ -129,6 +129,13 @@ func Load() (Config, error) {
 		if err != nil || parsedActive == 0 {
 			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION must be a positive 32-bit integer")
 		}
+		for version, key := range evidenceEncryptionKeys {
+			for otherVersion, otherKey := range evidenceEncryptionKeys {
+				if version < otherVersion && bytes.Equal(key, otherKey) {
+					return Config{}, fmt.Errorf("evidence keyring versions must contain distinct key material")
+				}
+			}
+		}
 		evidenceEncryptionKeyVersion = uint32(parsedActive)
 		var highestVersion uint32
 		for version := range evidenceEncryptionKeys { if version > highestVersion { highestVersion = version } }
