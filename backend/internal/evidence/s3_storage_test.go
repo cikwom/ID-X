@@ -101,3 +101,59 @@ func TestS3RawStoreEnforcesEncryptedObjectSizeLimit(t *testing.T) {
 		t.Fatalf("expected size limit rejection, got %v", err)
 	}
 }
+
+
+func TestEncryptedStoreWrapsS3ObjectsBeforePersistence(t *testing.T) {
+	var mu sync.Mutex
+	var stored []byte
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		switch r.Method {
+		case http.MethodHead:
+			w.WriteHeader(http.StatusOK)
+		case http.MethodPut:
+			data, err := io.ReadAll(r.Body)
+			if err != nil { http.Error(w, "read body", http.StatusBadRequest); return }
+			mu.Lock()
+			stored = append([]byte(nil), data...)
+			mu.Unlock()
+			if checksum := r.Header.Get("x-amz-checksum-crc32"); checksum != "" {
+				w.Header().Set("x-amz-checksum-crc32", checksum)
+			}
+			w.Header().Set("ETag", "\"encrypted-etag\"")
+			w.WriteHeader(http.StatusOK)
+		case http.MethodGet:
+			mu.Lock()
+			data := append([]byte(nil), stored...)
+			mu.Unlock()
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data)
+		default:
+			w.WriteHeader(http.StatusNoContent)
+		}
+	}))
+	defer server.Close()
+
+	raw, err := NewS3RawStore(context.Background(), server.URL, "us-east-1", "id-x-clean", "clean", "test-access", "test-secret")
+	if err != nil { t.Fatal(err) }
+	key := make([]byte, 32)
+	for i := range key { key[i] = byte(i + 11) }
+	encrypted, err := NewEncryptedStore(raw, key, 4)
+	if err != nil { t.Fatal(err) }
+	plain := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("private report attachment"), 8)...)
+	objectKey := "ef/" + strings.Repeat("a", 62)
+	if _, err := encrypted.Put(context.Background(), objectKey, bytes.NewReader(plain), MaxEvidenceBytes); err != nil {
+		t.Fatalf("encrypted S3 put: %v", err)
+	}
+	mu.Lock()
+	ciphertext := append([]byte(nil), stored...)
+	mu.Unlock()
+	if bytes.Contains(ciphertext, plain) || !bytes.HasPrefix(ciphertext, encryptedEvidenceMagic) {
+		t.Fatal("S3 object must contain the authenticated encrypted format, not plaintext")
+	}
+	reader, err := encrypted.Open(context.Background(), objectKey)
+	if err != nil { t.Fatal(err) }
+	actual, err := io.ReadAll(reader)
+	closeErr := reader.Close()
+	if err != nil || closeErr != nil { t.Fatalf("encrypted S3 read: read=%v close=%v", err, closeErr) }
+	if !bytes.Equal(actual, plain) { t.Fatal("decrypted S3 evidence did not match original bytes") }
+}
