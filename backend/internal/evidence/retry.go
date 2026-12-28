@@ -314,7 +314,7 @@ func deferPendingEvidenceRetry(ctx context.Context, db *sql.DB, logger *slog.Log
 	updated, err := tx.ExecContext(ctx, `
 		UPDATE complaint_evidence_objects
 		SET scan_attempt_count = scan_attempt_count + 1,
-		    next_scan_at = now() + make_interval(secs => $2)
+		    next_scan_at = now() + make_interval(secs => $2::double precision)
 		WHERE id = $1::uuid AND scan_status = 'pending'
 		  AND scan_attempt_count = $3 AND scan_attempt_count < 1000
 	`, item.ID, int64(delay.Seconds()), item.Attempts)
