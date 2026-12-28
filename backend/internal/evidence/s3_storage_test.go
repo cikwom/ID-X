@@ -3,10 +3,12 @@ package evidence
 import (
 	"bytes"
 	"context"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"strings"
 	"sync"
 	"testing"
@@ -38,7 +40,7 @@ func TestS3RawStoreStoresAndRetrievesEncryptedObject(t *testing.T) {
 			mu.Lock()
 			data, ok := objects[r.URL.Path]
 			mu.Unlock()
-			if !ok { http.NotFound(w, r); return }
+			if !ok { w.Header().Set("Content-Type", "application/xml"); w.WriteHeader(http.StatusNotFound); _, _ = io.WriteString(w, "<Error><Code>NoSuchKey</Code><Message>missing</Message></Error>"); return }
 			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
 			w.Header().Set("Content-Type", "application/octet-stream")
 			_, _ = w.Write(data)
@@ -69,7 +71,7 @@ func TestS3RawStoreStoresAndRetrievesEncryptedObject(t *testing.T) {
 	if !bytes.Equal(actual, payload) { t.Fatal("S3 object contents changed") }
 
 	if err := store.Delete(context.Background(), key); err != nil { t.Fatalf("delete encrypted object: %v", err) }
-	if _, err := store.OpenRaw(context.Background(), key); err == nil { t.Fatal("deleted object must not be retrievable") }
+	if _, err := store.OpenRaw(context.Background(), key); !errors.Is(err, os.ErrNotExist) { t.Fatalf("deleted object should map to not-found, got %v", err) }
 }
 
 func TestS3RawStoreRejectsUnsafeKeysAndInvalidEndpoints(t *testing.T) {

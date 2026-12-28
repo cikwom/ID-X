@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -17,44 +18,47 @@ type pendingEvidence struct {
 	ObjectKey string
 	Info      ObjectInfo
 	Attempts  int
+	KeyVersion uint32
 }
 
-func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo) (ScanStatus, error) {
+func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo, expectedKeyVersion uint32) (ScanStatus, error) {
 	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
 		return ScanPending, errors.New("evidence quarantine, clean storage, and malware scanner are required")
 	}
 	if !validObjectKey(objectKey) {
 		return ScanPending, ErrInvalidObjectKey
 	}
-	if _, ok := p.Quarantine.(interface{ encryptedEvidenceStore() }); !ok {
-		return ScanPending, errors.New("evidence quarantine must use authenticated encryption at rest")
+	quarantine, quarantineOK := p.Quarantine.(*EncryptedStore)
+	clean, cleanOK := p.Clean.(*EncryptedStore)
+	if !quarantineOK || !cleanOK {
+		return ScanPending, errors.New("evidence stores must use authenticated encryption at rest")
 	}
-	if _, ok := p.Clean.(interface{ encryptedEvidenceStore() }); !ok {
-		return ScanPending, errors.New("clean evidence storage must use authenticated encryption at rest")
+	if expectedKeyVersion == 0 || !p.HasKeyVersion(expectedKeyVersion) {
+		return ScanPending, errors.New("pending evidence encryption key version is unavailable")
 	}
 	if expected.Size <= 0 || expected.Size > MaxEvidenceBytes || expected.MediaType == "" {
 		return ScanPending, errors.New("pending evidence manifest metadata is invalid")
 	}
 
-	quarantined, err := p.Quarantine.Open(ctx, objectKey)
+	quarantined, err := quarantine.OpenVersion(ctx, objectKey, expectedKeyVersion)
 	if errors.Is(err, os.ErrNotExist) {
-		clean, cleanErr := p.Clean.Open(ctx, objectKey)
+		cleanReader, cleanErr := clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 		if cleanErr != nil {
 			return ScanPending, fmt.Errorf("pending evidence exists in neither quarantine nor clean storage: %w", cleanErr)
 		}
-		if verifyErr := verifyEvidenceObject(clean, expected); verifyErr != nil {
-			_ = clean.Close()
+		if verifyErr := verifyEvidenceObject(cleanReader, expected); verifyErr != nil {
+			_ = cleanReader.Close()
 			return ScanPending, fmt.Errorf("verify previously promoted evidence: %w", verifyErr)
 		}
-		if closeErr := clean.Close(); closeErr != nil {
+		if closeErr := cleanReader.Close(); closeErr != nil {
 			return ScanPending, fmt.Errorf("close previously promoted evidence after integrity check: %w", closeErr)
 		}
-		clean, cleanErr = p.Clean.Open(ctx, objectKey)
+		cleanReader, cleanErr = clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 		if cleanErr != nil {
 			return ScanPending, fmt.Errorf("reopen previously promoted evidence for malware scan: %w", cleanErr)
 		}
-		cleanResult, scanErr := p.Scanner.Scan(ctx, clean)
-		closeErr := clean.Close()
+		cleanResult, scanErr := p.Scanner.Scan(ctx, cleanReader)
+		closeErr := cleanReader.Close()
 		if scanErr != nil {
 			return ScanPending, fmt.Errorf("re-scan previously promoted evidence: %w", scanErr)
 		}
@@ -70,7 +74,7 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 		return ScanPending, fmt.Errorf("open pending evidence quarantine object: %w", err)
 	}
 
-	cleanResult, scanErr := p.Scanner.Scan(ctx, quarantined)
+	scanClean, scanErr := p.Scanner.Scan(ctx, quarantined)
 	closeErr := quarantined.Close()
 	if scanErr != nil {
 		return ScanPending, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
@@ -78,11 +82,11 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 	if closeErr != nil {
 		return ScanPending, fmt.Errorf("close quarantined evidence after retry scan: %w", closeErr)
 	}
-	if !cleanResult {
+	if !scanClean {
 		return ScanRejected, nil
 	}
 
-	cleanObject, openCleanErr := p.Clean.Open(ctx, objectKey)
+	cleanObject, openCleanErr := clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 	if openCleanErr == nil {
 		verifyErr := verifyEvidenceObject(cleanObject, expected)
 		closeErr = cleanObject.Close()
@@ -93,22 +97,23 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 			return ScanPending, fmt.Errorf("close existing clean evidence: %w", closeErr)
 		}
 	} else if errors.Is(openCleanErr, os.ErrNotExist) {
-		quarantined, err = p.Quarantine.Open(ctx, objectKey)
-		if err != nil {
-			return ScanPending, fmt.Errorf("reopen pending quarantine object: %w", err)
+		if err := quarantine.CopyEncryptedTo(ctx, clean, objectKey); err != nil {
+			return ScanPending, fmt.Errorf("copy pending encrypted evidence to clean storage: %w", err)
 		}
-		promoted, promoteErr := p.Clean.Put(ctx, objectKey, quarantined, MaxEvidenceBytes)
-		closeErr = quarantined.Close()
-		if promoteErr != nil {
-			return ScanPending, fmt.Errorf("promote pending evidence: %w", promoteErr)
+		cleanObject, err = clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
+		if err != nil {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, fmt.Errorf("open promoted evidence for integrity verification: %w", err)
+		}
+		verifyErr := verifyEvidenceObject(cleanObject, expected)
+		closeErr = cleanObject.Close()
+		if verifyErr != nil {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, fmt.Errorf("pending evidence integrity changed during promotion: %w", verifyErr)
 		}
 		if closeErr != nil {
 			_ = p.Clean.Delete(context.Background(), objectKey)
-			return ScanPending, fmt.Errorf("close quarantine stream after promotion: %w", closeErr)
-		}
-		if promoted.Size != expected.Size || promoted.SHA256 != expected.SHA256 || promoted.MediaType != expected.MediaType {
-			_ = p.Clean.Delete(context.Background(), objectKey)
-			return ScanPending, errors.New("pending evidence integrity changed during promotion")
+			return ScanPending, fmt.Errorf("close promoted evidence after integrity verification: %w", closeErr)
 		}
 	} else {
 		return ScanPending, fmt.Errorf("open clean evidence store: %w", openCleanErr)
@@ -185,18 +190,25 @@ func RunPendingScanRetries(ctx context.Context, db *sql.DB, processor *Processor
 }
 
 func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Processor, logger *slog.Logger) {
-	keyVersion, ok := processor.KeyVersion()
-	if !ok {
+	versions := processor.KeyVersions()
+	if len(versions) == 0 {
 		return
 	}
-	rows, err := db.QueryContext(ctx, `
-		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size, scan_attempt_count
+	placeholders := make([]string, len(versions))
+	args := make([]any, len(versions))
+	for i, version := range versions {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = int64(version)
+	}
+	query := fmt.Sprintf(`
+		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size, scan_attempt_count, encryption_key_version
 		FROM complaint_evidence_objects
-		WHERE scan_status = 'pending' AND encryption_key_version = $1
+		WHERE scan_status = 'pending' AND encryption_key_version IN (%s)
 		  AND next_scan_at <= now() AND scan_attempt_count < 1000
 		ORDER BY next_scan_at ASC, created_at ASC
 		LIMIT 25
-	`, int64(keyVersion))
+	`, strings.Join(placeholders, ","))
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		if ctx.Err() == nil {
 			logger.Error("pending evidence retry query failed", "error", err)
@@ -207,15 +219,17 @@ func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Proces
 	for rows.Next() {
 		var item pendingEvidence
 		var digest []byte
-		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size, &item.Attempts); err != nil {
+		var keyVersion int64
+		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size, &item.Attempts, &keyVersion); err != nil {
 			logger.Error("pending evidence retry row scan failed", "error", err)
 			_ = rows.Close()
 			return
 		}
-		if len(digest) != len(item.Info.SHA256) {
-			logger.Error("pending evidence manifest digest has invalid length", "evidence_id", item.ID)
+		if keyVersion <= 0 || keyVersion > int64(maxEvidenceKeyVersion) || len(digest) != len(item.Info.SHA256) {
+			logger.Error("pending evidence manifest metadata has invalid key version or digest", "evidence_id", item.ID)
 			continue
 		}
+		item.KeyVersion = uint32(keyVersion)
 		copy(item.Info.SHA256[:], digest)
 		pending = append(pending, item)
 	}
@@ -258,7 +272,7 @@ func retryPendingEvidence(ctx context.Context, db *sql.DB, processor *Processor,
 		}
 	}()
 
-	status, processErr := processor.RetryQuarantined(ctx, item.ObjectKey, item.Info)
+	status, processErr := processor.RetryQuarantined(ctx, item.ObjectKey, item.Info, item.KeyVersion)
 	if processErr != nil {
 		if ctx.Err() == nil {
 			logger.Warn("pending evidence remains quarantined after retry", "evidence_id", item.ID, "error", processErr)

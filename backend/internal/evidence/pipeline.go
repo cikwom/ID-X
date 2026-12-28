@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -32,11 +33,14 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
 		return result, errors.New("evidence quarantine, clean storage, and malware scanner are required")
 	}
-	if _, ok := p.Quarantine.(interface{ encryptedEvidenceStore() }); !ok {
-		return result, errors.New("evidence quarantine must use authenticated encryption at rest")
+	quarantine, quarantineOK := p.Quarantine.(*EncryptedStore)
+	clean, cleanOK := p.Clean.(*EncryptedStore)
+	if !quarantineOK || !cleanOK {
+		return result, errors.New("evidence stores must use authenticated encryption at rest")
 	}
-	if _, ok := p.Clean.(interface{ encryptedEvidenceStore() }); !ok {
-		return result, errors.New("clean evidence storage must use authenticated encryption at rest")
+	activeVersion, versionOK := p.KeyVersion()
+	if !versionOK {
+		return result, errors.New("quarantine and clean stores must share the same active encryption key version")
 	}
 	quarantineRoot := evidenceStorageRoot(p.Quarantine)
 	cleanRoot := evidenceStorageRoot(p.Clean)
@@ -54,11 +58,11 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	result.ObjectKey = quarantineKey
 	result.Info = info
 
-	quarantined, err := p.Quarantine.Open(ctx, quarantineKey)
+	quarantined, err := quarantine.OpenVersion(ctx, quarantineKey, activeVersion)
 	if err != nil {
 		return result, fmt.Errorf("open quarantined evidence: %w", err)
 	}
-	clean, scanErr := p.Scanner.Scan(ctx, quarantined)
+	cleanScan, scanErr := p.Scanner.Scan(ctx, quarantined)
 	closeErr := quarantined.Close()
 	if scanErr != nil {
 		return result, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
@@ -66,27 +70,28 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	if closeErr != nil {
 		return result, fmt.Errorf("close quarantined evidence after scan: %w", closeErr)
 	}
-	if !clean {
+	if !cleanScan {
 		result.Status = ScanRejected
 		return result, nil
 	}
 
-	quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
-	if err != nil {
-		return result, fmt.Errorf("reopen quarantined evidence: %w", err)
+	if err := quarantine.CopyEncryptedTo(ctx, clean, quarantineKey); err != nil {
+		return result, fmt.Errorf("promote scanned encrypted evidence: %w", err)
 	}
-	cleanInfo, copyErr := p.Clean.Put(ctx, quarantineKey, quarantined, MaxEvidenceBytes)
-	closeErr = quarantined.Close()
-	if copyErr != nil {
-		return result, fmt.Errorf("promote scanned evidence: %w", copyErr)
+	cleanReader, err := clean.OpenVersion(ctx, quarantineKey, activeVersion)
+	if err != nil {
+		_ = p.Clean.Delete(context.Background(), quarantineKey)
+		return result, fmt.Errorf("verify promoted encrypted evidence: %w", err)
+	}
+	verifyErr := verifyEvidenceObject(cleanReader, info)
+	closeErr = cleanReader.Close()
+	if verifyErr != nil {
+		_ = p.Clean.Delete(context.Background(), quarantineKey)
+		return result, fmt.Errorf("promoted evidence failed integrity verification: %w", verifyErr)
 	}
 	if closeErr != nil {
 		_ = p.Clean.Delete(context.Background(), quarantineKey)
-		return result, fmt.Errorf("close quarantined evidence after promotion: %w", closeErr)
-	}
-	if cleanInfo.Size != info.Size || cleanInfo.SHA256 != info.SHA256 || cleanInfo.MediaType != info.MediaType {
-		_ = p.Clean.Delete(context.Background(), quarantineKey)
-		return result, errors.New("evidence integrity changed during quarantine promotion")
+		return result, fmt.Errorf("close promoted evidence after integrity verification: %w", closeErr)
 	}
 	if err := p.Quarantine.Delete(ctx, quarantineKey); err != nil {
 		_ = p.Clean.Delete(context.Background(), quarantineKey)
@@ -94,7 +99,7 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	}
 	result.ObjectKey = quarantineKey
 	result.Status = ScanClean
-	result.Info = cleanInfo
+	result.Info = info
 	return result, nil
 }
 
@@ -105,11 +110,36 @@ func evidenceStorageRoot(store ObjectStore) string {
 	return ""
 }
 
-func (p Processor) KeyVersion() (uint32, bool) {
+func (p Processor) encryptedStores() (*EncryptedStore, *EncryptedStore, bool) {
 	quarantine, quarantineOK := p.Quarantine.(*EncryptedStore)
 	clean, cleanOK := p.Clean.(*EncryptedStore)
-	if !quarantineOK || !cleanOK || quarantine.version == 0 || quarantine.version != clean.version {
+	return quarantine, clean, quarantineOK && cleanOK
+}
+
+func (p Processor) KeyVersion() (uint32, bool) {
+	quarantine, clean, ok := p.encryptedStores()
+	if !ok || quarantine.version == 0 || quarantine.version != clean.version || !p.HasKeyVersion(quarantine.version) {
 		return 0, false
 	}
 	return quarantine.version, true
+}
+
+func (p Processor) HasKeyVersion(version uint32) bool {
+	quarantine, clean, ok := p.encryptedStores()
+	if !ok || !quarantine.HasKeyVersion(version) || !clean.HasKeyVersion(version) {
+		return false
+	}
+	return bytes.Equal(quarantine.keys[version], clean.keys[version])
+}
+
+func (p Processor) KeyVersions() []uint32 {
+	quarantine, clean, ok := p.encryptedStores()
+	if !ok { return nil }
+	versions := make([]uint32, 0)
+	for _, version := range quarantine.KeyVersions() {
+		if clean.HasKeyVersion(version) && bytes.Equal(quarantine.keys[version], clean.keys[version]) {
+			versions = append(versions, version)
+		}
+	}
+	return versions
 }

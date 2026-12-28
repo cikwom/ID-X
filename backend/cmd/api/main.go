@@ -65,12 +65,12 @@ func main() {
 			quarantineRaw = quarantineStore
 			cleanRaw = cleanStore
 		}
-		quarantine, storageErr := evidence.NewEncryptedStore(quarantineRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		quarantine, storageErr := evidence.NewEncryptedStoreWithKeyring(quarantineRaw, cfg.EvidenceEncryptionKeys, cfg.EvidenceEncryptionKeyVersion)
 		if storageErr != nil {
 			logger.Error("evidence quarantine encryption configuration failed", "error", storageErr)
 			os.Exit(1)
 		}
-		cleanStore, storageErr := evidence.NewEncryptedStore(cleanRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
+		cleanStore, storageErr := evidence.NewEncryptedStoreWithKeyring(cleanRaw, cfg.EvidenceEncryptionKeys, cfg.EvidenceEncryptionKeyVersion)
 		if storageErr != nil {
 			logger.Error("evidence clean encryption configuration failed", "error", storageErr)
 			os.Exit(1)
@@ -82,6 +82,15 @@ func main() {
 		}
 	}
 
+	if evidenceProcessor != nil {
+		keyringContext, cancelKeyringContext := context.WithTimeout(context.Background(), 10*time.Second)
+		if err := evidence.ValidateManifestKeyVersions(keyringContext, db, evidenceProcessor); err != nil {
+			cancelKeyringContext()
+			logger.Error("evidence keyring does not cover all stored manifest versions", "error", err)
+			os.Exit(1)
+		}
+		cancelKeyringContext()
+	}
 	root := http.NewServeMux()
 	root.Handle("/api/v1/admin/", adminauth.NewWithEvidenceProcessor(db, logger, cfg.ComplaintEncryptionKey, evidenceProcessor))
 	adminUI := adminui.New()

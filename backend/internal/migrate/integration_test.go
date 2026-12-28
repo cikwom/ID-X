@@ -1071,6 +1071,34 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if _, err := db.ExecContext(ctx, "UPDATE complaints SET narrative_ciphertext = $2 WHERE id = $1::uuid", confidentialID, originalNarrativeCiphertext); err != nil {
 		t.Fatal(err)
 	}
+
+	// Startup must accept every live manifest version and reject a missing key.
+	_, keyringQuarantineRaw, keyringCleanRaw := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{clean:true})
+	keyOne := []byte("aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+	keyTwo := []byte("bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb")
+	oldKey := []byte("0123456789abcdef0123456789ABCDEF")
+	newKey := []byte("FEDCBA9876543210fedcba9876543210")
+	keyring := map[uint32][]byte{1:keyOne, 2:keyTwo, 3:oldKey, 4:newKey}
+	quarantineStore, err := evidence.NewEncryptedStoreWithKeyring(keyringQuarantineRaw, keyring, 4)
+	if err != nil { t.Fatal(err) }
+	cleanStore, err := evidence.NewEncryptedStoreWithKeyring(keyringCleanRaw, keyring, 4)
+	if err != nil { t.Fatal(err) }
+	keyringProcessor := &evidence.Processor{Quarantine:quarantineStore, Clean:cleanStore, Scanner:integrationEvidenceScanner{clean:true}}
+	if err := evidence.ValidateManifestKeyVersions(ctx, db, keyringProcessor); err != nil {
+		t.Fatalf("keyring should cover all existing evidence manifests: %v", err)
+	}
+	unknownDigest := sha256.Sum256([]byte("synthetic manifest without object bytes"))
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO complaint_evidence_objects
+			(id, complaint_id, storage_object_key, sha256_digest, media_type, byte_size, scan_status, encryption_key_version)
+		VALUES ('00000000-0000-4000-8000-000000000999', $1::uuid, 'missing-key-version-object-0009',
+		        $2, 'application/pdf', 10, 'pending', 9)
+	`, confidentialID, unknownDigest[:]); err != nil {
+		t.Fatalf("insert synthetic unsupported key-version manifest: %v", err)
+	}
+	if err := evidence.ValidateManifestKeyVersions(ctx, db, keyringProcessor); err == nil {
+		t.Fatal("API startup must fail when a live evidence manifest references a missing key version")
+	}
 }
 
 

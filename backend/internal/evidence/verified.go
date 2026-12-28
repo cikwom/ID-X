@@ -12,11 +12,15 @@ import (
 // OpenVerifiedTempFile authenticates the complete encrypted stream and checks
 // its manifest metadata before returning a seekable plaintext file. Callers
 // must close the file and remove file.Name() after use.
-func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey string, expected ObjectInfo) (*os.File, error) {
+func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey string, expectedKeyVersion uint32, expected ObjectInfo) (*os.File, error) {
 	if store == nil {
 		return nil, errors.New("clean evidence store is unavailable")
 	}
-	reader, err := store.Open(ctx, objectKey)
+	encryptedStore, ok := store.(*EncryptedStore)
+	if !ok || expectedKeyVersion == 0 {
+		return nil, errors.New("versioned encrypted evidence storage is required")
+	}
+	reader, err := encryptedStore.OpenVersion(ctx, objectKey, expectedKeyVersion)
 	if err != nil {
 		return nil, fmt.Errorf("open encrypted evidence: %w", err)
 	}
@@ -27,9 +31,9 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if err != nil {
 		return nil, fmt.Errorf("create private evidence verification spool: %w", err)
 	}
-	ok := false
+	tempReady := false
 	defer func() {
-		if !ok {
+		if !tempReady {
 			name := file.Name()
 			_ = file.Close()
 			_ = os.Remove(name)
@@ -79,6 +83,6 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("rewind evidence verification spool: %w", err)
 	}
-	ok = true
+	tempReady = true
 	return file, nil
 }

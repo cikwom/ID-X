@@ -13,7 +13,10 @@ import (
 	"fmt"
 	"hash"
 	"io"
+	"sort"
 )
+
+const maxEvidenceKeyVersion = uint32(1<<31 - 1)
 
 var encryptedEvidenceMagic = []byte("IDXEVID1")
 
@@ -21,24 +24,61 @@ const encryptedFooterMarker uint32 = ^uint32(0)
 
 type EncryptedStore struct {
 	store   RawObjectStore
-	key     []byte
+	keys    map[uint32][]byte
 	version uint32
 }
 
 func NewEncryptedStore(store RawObjectStore, key []byte, version uint32) (*EncryptedStore, error) {
+	return NewEncryptedStoreWithKeyring(store, map[uint32][]byte{version: key}, version)
+}
+
+func NewEncryptedStoreWithKeyring(store RawObjectStore, keys map[uint32][]byte, activeVersion uint32) (*EncryptedStore, error) {
 	if store == nil {
 		return nil, errors.New("encrypted evidence backing store is required")
 	}
-	if len(key) != 32 {
-		return nil, errors.New("evidence encryption key must be exactly 32 bytes")
+	if activeVersion == 0 || len(keys) == 0 || len(keys) > 32 {
+		return nil, errors.New("evidence encryption keyring must contain 1 to 32 versions and a positive active version")
 	}
-	if version == 0 {
-		return nil, errors.New("evidence encryption key version must be positive")
+	copied := make(map[uint32][]byte, len(keys))
+	var highestVersion uint32
+	for version, key := range keys {
+		if version == 0 || version > maxEvidenceKeyVersion || len(key) != 32 {
+			return nil, errors.New("every evidence keyring entry must have a positive version and exactly 32 key bytes")
+		}
+		copied[version] = append([]byte(nil), key...)
+		if version > highestVersion { highestVersion = version }
 	}
-	return &EncryptedStore{store: store, key: append([]byte(nil), key...), version: version}, nil
+	if activeVersion != highestVersion {
+		return nil, errors.New("active evidence encryption key version must be the highest keyring version")
+	}
+	for version, key := range copied {
+		for otherVersion, otherKey := range copied {
+			if version < otherVersion && bytes.Equal(key, otherKey) {
+				return nil, errors.New("evidence keyring versions must contain distinct key material")
+			}
+		}
+	}
+	if _, ok := copied[activeVersion]; !ok {
+		return nil, errors.New("active evidence encryption key version is missing from keyring")
+	}
+	return &EncryptedStore{store: store, keys: copied, version: activeVersion}, nil
 }
 
 func (s *EncryptedStore) KeyVersion() uint32 { return s.version }
+
+func (s *EncryptedStore) HasKeyVersion(version uint32) bool {
+	if s == nil || version == 0 { return false }
+	_, ok := s.keys[version]
+	return ok
+}
+
+func (s *EncryptedStore) KeyVersions() []uint32 {
+	if s == nil { return nil }
+	versions := make([]uint32, 0, len(s.keys))
+	for version := range s.keys { versions = append(versions, version) }
+	sort.Slice(versions, func(i, j int) bool { return versions[i] < versions[j] })
+	return versions
+}
 
 func (s *EncryptedStore) Put(ctx context.Context, objectKey string, source io.Reader, limit int64) (ObjectInfo, error) {
 	var empty ObjectInfo
@@ -52,7 +92,7 @@ func (s *EncryptedStore) Put(ctx context.Context, objectKey string, source io.Re
 	}
 	resultChannel := make(chan encryptionResult, 1)
 	go func() {
-		info, err := encryptEvidence(ctx, writer, objectKey, source, s.key, s.version, limit)
+		info, err := encryptEvidence(ctx, writer, objectKey, source, s.keys[s.version], s.version, limit)
 		if err != nil {
 			_ = writer.CloseWithError(err)
 		} else {
@@ -79,6 +119,17 @@ func (s *EncryptedStore) Put(ctx context.Context, objectKey string, source io.Re
 }
 
 func (s *EncryptedStore) Open(ctx context.Context, objectKey string) (io.ReadCloser, error) {
+	return s.openVersion(ctx, objectKey, 0)
+}
+
+func (s *EncryptedStore) OpenVersion(ctx context.Context, objectKey string, expectedVersion uint32) (io.ReadCloser, error) {
+	if expectedVersion == 0 {
+		return nil, errors.New("expected evidence encryption key version must be positive")
+	}
+	return s.openVersion(ctx, objectKey, expectedVersion)
+}
+
+func (s *EncryptedStore) openVersion(ctx context.Context, objectKey string, expectedVersion uint32) (io.ReadCloser, error) {
 	if err := ctx.Err(); err != nil {
 		return nil, err
 	}
@@ -86,7 +137,27 @@ func (s *EncryptedStore) Open(ctx context.Context, objectKey string) (io.ReadClo
 	if err != nil {
 		return nil, err
 	}
-	block, err := aes.NewCipher(s.key)
+	reader := bufio.NewReader(source)
+	header := make([]byte, len(encryptedEvidenceMagic)+4)
+	if _, err := io.ReadFull(reader, header); err != nil {
+		_ = source.Close()
+		return nil, fmt.Errorf("read encrypted evidence header: %w", err)
+	}
+	if !bytes.Equal(header[:len(encryptedEvidenceMagic)], encryptedEvidenceMagic) {
+		_ = source.Close()
+		return nil, errors.New("invalid encrypted evidence format")
+	}
+	version := binary.BigEndian.Uint32(header[len(encryptedEvidenceMagic):])
+	if expectedVersion != 0 && version != expectedVersion {
+		_ = source.Close()
+		return nil, errors.New("evidence encryption key version does not match manifest")
+	}
+	key, ok := s.keys[version]
+	if !ok {
+		_ = source.Close()
+		return nil, fmt.Errorf("evidence encryption key version %d is unavailable", version)
+	}
+	block, err := aes.NewCipher(key)
 	if err != nil {
 		_ = source.Close()
 		return nil, fmt.Errorf("create evidence decryption cipher: %w", err)
@@ -98,12 +169,37 @@ func (s *EncryptedStore) Open(ctx context.Context, objectKey string) (io.ReadClo
 	}
 	return &encryptedEvidenceReader{
 		source: source,
-		reader: bufio.NewReader(source),
+		reader: reader,
 		aead: aead,
 		objectKey: objectKey,
-		version: s.version,
+		version: version,
 		hash: sha256.New(),
+		headerRead: true,
 	}, nil
+}
+
+// CopyEncryptedTo moves the authenticated ciphertext object between stores
+// without decrypting or changing its key version. The caller must verify the
+// destination through OpenVersion before committing its manifest state.
+func (s *EncryptedStore) CopyEncryptedTo(ctx context.Context, destination *EncryptedStore, objectKey string) error {
+	if s == nil || destination == nil || s.store == nil || destination.store == nil {
+		return errors.New("source and destination encrypted stores are required")
+	}
+	source, err := s.store.OpenRaw(ctx, objectKey)
+	if err != nil {
+		return fmt.Errorf("open encrypted source object for copy: %w", err)
+	}
+	_, copyErr := destination.store.PutRaw(ctx, objectKey, source, MaxStoredEvidenceBytes)
+	closeErr := source.Close()
+	if copyErr != nil {
+		_ = destination.store.Delete(context.Background(), objectKey)
+		return fmt.Errorf("copy encrypted evidence object: %w", copyErr)
+	}
+	if closeErr != nil {
+		_ = destination.store.Delete(context.Background(), objectKey)
+		return fmt.Errorf("close encrypted source object after copy: %w", closeErr)
+	}
+	return nil
 }
 
 func (s *EncryptedStore) Delete(ctx context.Context, objectKey string) error {

@@ -14,6 +14,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/aws"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/smithy-go"
 )
 
 var s3BucketPattern = regexp.MustCompile(`^[a-z0-9][a-z0-9.-]{1,61}[a-z0-9]$`)
@@ -158,6 +159,10 @@ func (s *S3RawStore) OpenRaw(ctx context.Context, key string) (io.ReadCloser, er
 		Bucket: aws.String(s.bucket), Key: aws.String(fullKey),
 	})
 	if err != nil {
+		var apiError smithy.APIError
+		if errors.As(err, &apiError) && (apiError.ErrorCode() == "NoSuchKey" || apiError.ErrorCode() == "NotFound") {
+			return nil, fmt.Errorf("%w: evidence object not found", os.ErrNotExist)
+		}
 		return nil, fmt.Errorf("open encrypted evidence from private S3 bucket: %w", err)
 	}
 	if result.Body == nil {
