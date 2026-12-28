@@ -249,7 +249,8 @@ if (typeof document !== "undefined") {
       startVideoButton.hidden = mode !== "video";
       stopVideoButton.hidden = true;
       if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
-        cameraStatus.textContent = "Live camera access requires HTTPS (or localhost) and a browser that supports camera access. Opening the device capture/file picker instead.";
+        cameraPanel.hidden = true;
+        status.textContent = "Live camera access requires HTTPS (or localhost) and a browser that supports camera access. Opening the device capture/file picker instead.";
         (mode === "photo" ? photoInput : videoInput).click();
         return;
       }
@@ -323,7 +324,7 @@ if (typeof document !== "undefined") {
         mediaRecorder.addEventListener("stop", () => {
           if (recordingTimer) clearTimeout(recordingTimer);
           recordingTimer = null;
-          const type = mediaRecorder.mimeType || mimeType || "video/webm";
+          const type = (mediaRecorder.mimeType || mimeType || "video/webm").split(";")[0];
           const extension = type.includes("mp4") ? "mp4" : "webm";
           const blob = new Blob(recordingChunks, {type});
           recordingChunks = [];
