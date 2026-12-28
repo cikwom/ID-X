@@ -78,7 +78,7 @@ func (s ClamAVScanner) Scan(ctx context.Context, source io.Reader) (bool, error)
 	if err != nil {
 		return false, fmt.Errorf("read ClamAV result: %w", err)
 	}
-	response = strings.TrimSpace(response)
+	response = strings.TrimSpace(strings.TrimSuffix(response, "\x00"))
 	switch {
 	case strings.HasSuffix(response, " OK"):
 		return true, nil
