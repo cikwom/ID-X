@@ -20,7 +20,8 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if err != nil {
 		return nil, fmt.Errorf("open encrypted evidence: %w", err)
 	}
-	defer reader.Close()
+	readerClosed := false
+	defer func() { if !readerClosed { _ = reader.Close() } }()
 
 	file, err := os.CreateTemp("", "id-x-evidence-verified-*")
 	if err != nil {
@@ -55,6 +56,11 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if err != nil {
 		return nil, fmt.Errorf("authenticate complete evidence stream: %w", err)
 	}
+	if err := reader.Close(); err != nil {
+		readerClosed = true
+		return nil, fmt.Errorf("close authenticated evidence stream: %w", err)
+	}
+	readerClosed = true
 	size := int64(n) + remaining
 	if size != expected.Size || size <= 0 {
 		return nil, errors.New("evidence size does not match its manifest")
