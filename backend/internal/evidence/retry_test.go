@@ -53,7 +53,7 @@ func TestRetryQuarantinedReconcilesCleanCopyAfterManifestCommitFailure(t *testin
 		t.Fatalf("expected initial clean promotion, result=%+v err=%v", result, err)
 	}
 
-	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, result.Info)
+	status, err := processor.RetryQuarantined(context.Background(), result.ObjectKey, result.Info, 1)
 	if err != nil || status != ScanClean {
 		t.Fatalf("expected retry reconciliation to verify existing clean object, status=%q err=%v", status, err)
 	}
