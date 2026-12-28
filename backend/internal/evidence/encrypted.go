@@ -38,11 +38,16 @@ func NewEncryptedStoreWithKeyring(store RawObjectStore, keys map[uint32][]byte, 
 		return nil, errors.New("evidence encryption keyring and positive active version are required")
 	}
 	copied := make(map[uint32][]byte, len(keys))
+	var highestVersion uint32
 	for version, key := range keys {
 		if version == 0 || len(key) != 32 {
 			return nil, errors.New("every evidence keyring entry must have a positive version and exactly 32 key bytes")
 		}
 		copied[version] = append([]byte(nil), key...)
+		if version > highestVersion { highestVersion = version }
+	}
+	if activeVersion != highestVersion {
+		return nil, errors.New("active evidence encryption key version must be the highest keyring version")
 	}
 	if _, ok := copied[activeVersion]; !ok {
 		return nil, errors.New("active evidence encryption key version is missing from keyring")
