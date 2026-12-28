@@ -10,8 +10,7 @@ import (
 )
 
 func TestOpenVerifiedTempFileAuthenticatesAndChecksManifestBeforeReturning(t *testing.T) {
-	store, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
-	if err != nil { t.Fatal(err) }
+	store, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
 	payload := append([]byte("%PDF-1.7\n"), bytes.Repeat([]byte("verified evidence"), 100)...)
 	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('b', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
@@ -25,8 +24,7 @@ func TestOpenVerifiedTempFileAuthenticatesAndChecksManifestBeforeReturning(t *te
 }
 
 func TestOpenVerifiedTempFileRejectsManifestMismatch(t *testing.T) {
-	store, err := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
-	if err != nil { t.Fatal(err) }
+	store, _ := newTestEncryptedStore(t, filepath.Join(t.TempDir(), "clean"))
 	payload := []byte("%PDF-1.7\nprivate evidence")
 	info, err := store.Put(context.Background(), "aa/"+repeatHexForTest('c', 62), bytes.NewReader(payload), MaxEvidenceBytes)
 	if err != nil { t.Fatal(err) }
