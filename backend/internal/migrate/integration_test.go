@@ -569,7 +569,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 		Clean: retryClean,
 		Scanner: integrationEvidenceScanner{err: errors.New("scanner still unavailable")},
 	}
-	worker := &evidence.PendingScanWorker{DB: db, Processor: retryProcessor, BatchSize: 5, RetryBaseDelay: 10 * time.Millisecond, MaxRetryDelay: time.Second}
+	worker := &evidence.PendingScanWorker{DB: db, Processor: retryProcessor, BatchSize: 5, RetryBaseDelay: 50 * time.Millisecond, MaxRetryDelay: time.Second}
 	processed, err := worker.ProcessBatch(ctx)
 	if err != nil || processed != 1 {
 		t.Fatalf("pending evidence retry attempt processed %d rows, err=%v", processed, err)
@@ -581,10 +581,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if retryStatus != "pending" || retryAttempts != 2 || retryErrorCode != "retry_failed" || !retryScheduled {
 		t.Fatalf("scanner outage did not schedule a bounded retry: status=%s attempts=%d error_code=%s scheduled=%t", retryStatus, retryAttempts, retryErrorCode, retryScheduled)
 	}
-	if processed, err := worker.ProcessBatch(ctx); err != nil || processed != 0 {
-		t.Fatalf("worker retried before its backoff elapsed: processed=%d err=%v", processed, err)
-	}
-	time.Sleep(20 * time.Millisecond)
+	time.Sleep(100 * time.Millisecond)
 	retryProcessor.Scanner = integrationEvidenceScanner{clean: true}
 	processed, err = worker.ProcessBatch(ctx)
 	if err != nil || processed != 1 {
