@@ -12,6 +12,7 @@ on:
       - "styles.css"
       - "evidence-preview.mjs"
       - "tests/**"
+      - "docs/**"
   pull_request:
     paths:
       - "backend/**"
@@ -22,6 +23,7 @@ on:
       - "styles.css"
       - "evidence-preview.mjs"
       - "tests/**"
+      - "docs/**"
       - "evidence-preview.mjs"
       - "tests/**"
 
