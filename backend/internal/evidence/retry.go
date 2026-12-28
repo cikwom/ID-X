@@ -16,6 +16,7 @@ type pendingEvidence struct {
 	ID        string
 	ObjectKey string
 	Info      ObjectInfo
+	Attempts  int
 }
 
 func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo) (ScanStatus, error) {
@@ -171,10 +172,11 @@ func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Proces
 		return
 	}
 	rows, err := db.QueryContext(ctx, `
-		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size
+		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size, scan_attempt_count
 		FROM complaint_evidence_objects
 		WHERE scan_status = 'pending' AND encryption_key_version = $1
-		ORDER BY created_at ASC
+		  AND next_scan_at <= now() AND scan_attempt_count < 1000
+		ORDER BY next_scan_at ASC, created_at ASC
 		LIMIT 25
 	`, int64(keyVersion))
 	if err != nil {
@@ -187,7 +189,7 @@ func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Proces
 	for rows.Next() {
 		var item pendingEvidence
 		var digest []byte
-		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size); err != nil {
+		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size, &item.Attempts); err != nil {
 			logger.Error("pending evidence retry row scan failed", "error", err)
 			_ = rows.Close()
 			return
@@ -242,6 +244,7 @@ func retryPendingEvidence(ctx context.Context, db *sql.DB, processor *Processor,
 	if processErr != nil {
 		if ctx.Err() == nil {
 			logger.Warn("pending evidence remains quarantined after retry", "evidence_id", item.ID, "error", processErr)
+			deferPendingEvidenceRetry(ctx, db, logger, item)
 		}
 		return
 	}
@@ -286,4 +289,62 @@ func retryPendingEvidence(ctx context.Context, db *sql.DB, processor *Processor,
 		return
 	}
 	logger.Info("pending evidence scan retry completed", "evidence_id", item.ID, "scan_status", status)
+}
+
+
+func retryBackoff(attempt int) time.Duration {
+	seconds := 60
+	for i := 0; i < attempt && seconds < 3600; i++ {
+		seconds *= 2
+	}
+	if seconds > 3600 {
+		seconds = 3600
+	}
+	return time.Duration(seconds) * time.Second
+}
+
+func deferPendingEvidenceRetry(ctx context.Context, db *sql.DB, logger *slog.Logger, item pendingEvidence) {
+	delay := retryBackoff(item.Attempts)
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		logger.Error("pending evidence retry scheduling transaction failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	defer tx.Rollback()
+	updated, err := tx.ExecContext(ctx, `
+		UPDATE complaint_evidence_objects
+		SET scan_attempt_count = scan_attempt_count + 1,
+		    next_scan_at = now() + make_interval(secs => $2)
+		WHERE id = $1::uuid AND scan_status = 'pending'
+		  AND scan_attempt_count = $3 AND scan_attempt_count < 1000
+	`, item.ID, int64(delay.Seconds()), item.Attempts)
+	if err != nil {
+		logger.Error("pending evidence retry schedule update failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	affected, err := updated.RowsAffected()
+	if err != nil || affected == 0 {
+		if err != nil {
+			logger.Error("pending evidence retry schedule result unavailable", "evidence_id", item.ID, "error", err)
+		}
+		return
+	}
+	attempt := item.Attempts + 1
+	metadata := fmt.Sprintf("{\"evidence_id\":%q,\"attempt_count\":%d,\"retry_after_seconds\":%d}",
+		item.ID, attempt, int64(delay.Seconds()))
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
+		SELECT complaint_id, 'system', 'evidence_scan_retry_deferred', 'failure', $2::jsonb
+		FROM complaint_evidence_objects WHERE id = $1::uuid
+	`, item.ID, metadata); err != nil {
+		logger.Error("pending evidence retry scheduling audit failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		logger.Error("pending evidence retry scheduling commit failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	if attempt == 1000 {
+		logger.Error("pending evidence reached the retry limit and requires manual review", "evidence_id", item.ID)
+	}
 }
