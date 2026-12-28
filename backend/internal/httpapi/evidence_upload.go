@@ -63,26 +63,17 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusBadRequest, "invalid_evidence_upload")
 		return
 	}
-
 	keyVersion, ok := s.evidenceProcessor.KeyVersion()
 	if !ok {
 		_ = filePart.Close()
 		writeError(w, http.StatusServiceUnavailable, "evidence_encryption_unavailable")
 		return
 	}
-	referenceHash := sha256.Sum256([]byte(caseReference))
-	tx, err := s.db.BeginTx(r.Context(), nil)
-	if err != nil {
-		_ = filePart.Close()
-		s.logger.Error("evidence upload transaction could not start", "error", err)
-		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
-		return
-	}
-	defer tx.Rollback()
 
+	referenceHash := sha256.Sum256([]byte(caseReference))
 	var complaintID, complaintStatus string
-	err = tx.QueryRowContext(r.Context(), \`SELECT id::text, status
-		FROM complaints WHERE case_reference_hash = $1 FOR UPDATE\`, referenceHash[:]).Scan(&complaintID, &complaintStatus)
+	err = s.db.QueryRowContext(r.Context(), \`SELECT id::text, status
+		FROM complaints WHERE case_reference_hash = $1\`, referenceHash[:]).Scan(&complaintID, &complaintStatus)
 	if errors.Is(err, sql.ErrNoRows) {
 		_ = filePart.Close()
 		writeError(w, http.StatusNotFound, "case_not_found")
@@ -94,15 +85,14 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
 		return
 	}
-	if complaintStatus != "received" && complaintStatus != "under_review" {
+	if !evidenceUploadAllowedForCaseStatus(complaintStatus) {
 		_ = filePart.Close()
 		writeError(w, http.StatusConflict, "case_not_accepting_evidence")
 		return
 	}
-
 	var evidenceCount int
 	var existingBytes int64
-	if err := tx.QueryRowContext(r.Context(), \`SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
+	if err := s.db.QueryRowContext(r.Context(), \`SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
 		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid\`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
 		_ = filePart.Close()
 		s.logger.Error("evidence manifest capacity check failed", "error", err)
@@ -115,6 +105,7 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
+	// Do not hold a database transaction open while a large upload or scanner runs.
 	result, processErr := s.evidenceProcessor.Ingest(r.Context(), filePart)
 	closeErr := filePart.Close()
 	if result.ObjectKey == "" {
@@ -162,11 +153,48 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		}
 		return
 	}
-	if existingBytes+result.Info.Size > evidence.MaxEvidenceBytes {
+
+	tx, err := s.db.BeginTx(r.Context(), nil)
+	if err != nil {
 		cleanupObject()
-		writeError(w, http.StatusConflict, "evidence_total_size_limit_reached")
+		s.logger.Error("evidence manifest transaction could not start", "error", err)
+		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
 		return
 	}
+	defer tx.Rollback()
+
+	var lockedComplaintID, lockedComplaintStatus string
+	err = tx.QueryRowContext(r.Context(), \`SELECT id::text, status
+		FROM complaints WHERE case_reference_hash = $1 FOR UPDATE\`, referenceHash[:]).Scan(&lockedComplaintID, &lockedComplaintStatus)
+	if errors.Is(err, sql.ErrNoRows) || (err == nil && lockedComplaintID != complaintID) {
+		cleanupObject()
+		writeError(w, http.StatusNotFound, "case_not_found")
+		return
+	}
+	if err != nil {
+		cleanupObject()
+		s.logger.Error("evidence upload case recheck failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
+		return
+	}
+	if !evidenceUploadAllowedForCaseStatus(lockedComplaintStatus) {
+		cleanupObject()
+		writeError(w, http.StatusConflict, "case_not_accepting_evidence")
+		return
+	}
+	if err := tx.QueryRowContext(r.Context(), \`SELECT count(*)::integer, COALESCE(sum(byte_size), 0)::bigint
+		FROM complaint_evidence_objects WHERE complaint_id = $1::uuid\`, complaintID).Scan(&evidenceCount, &existingBytes); err != nil {
+		cleanupObject()
+		s.logger.Error("evidence manifest capacity recheck failed", "error", err)
+		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
+		return
+	}
+	if evidenceCount >= maxEvidenceFilesPerComplaint || existingBytes+result.Info.Size > evidence.MaxEvidenceBytes {
+		cleanupObject()
+		writeError(w, http.StatusConflict, "evidence_limit_reached")
+		return
+	}
+
 	var duplicate bool
 	if err := tx.QueryRowContext(r.Context(), \`SELECT EXISTS(
 			SELECT 1 FROM complaint_evidence_objects
@@ -194,7 +222,7 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 			id, complaint_id, storage_object_key, sha256_digest, media_type,
 			byte_size, scan_status, encryption_key_version
 		) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending', $7)\`,
-		evidenceID, complaintID, result.ObjectKey, result.Info.SHA256[:], result.Info.MediaType, result.Info.Size, keyVersion)
+		evidenceID, complaintID, result.ObjectKey, result.Info.SHA256[:], result.Info.MediaType, result.Info.Size, int64(keyVersion))
 	if err != nil {
 		cleanupObject()
 		s.logger.Error("evidence manifest insert failed", "error", err)
@@ -262,4 +290,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		response["message"] = "Evidence is securely quarantined and awaiting a successful malware scan."
 		writeJSON(w, http.StatusAccepted, response)
 	}
+}
+
+func evidenceUploadAllowedForCaseStatus(status string) bool {
+	return status == "received" || status == "under_review"
 }
