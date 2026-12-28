@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime"
 	"os"
 	"path/filepath"
 	"strings"
@@ -72,7 +71,7 @@ func NewObjectKey() (string, error) {
 }
 
 func validObjectKey(key string) bool {
-	if len(key) != 65 || key[2] != '/' || key[:2] != key[3:5] {
+	if len(key) != 65 || key[2] != '/' {
 		return false
 	}
 	for i, r := range key {
@@ -226,7 +225,6 @@ func DetectMediaType(prefix []byte) string {
 	case len(prefix) >= 5 && string(prefix[:5]) == "%PDF-":
 		return "application/pdf"
 	default:
-		_ = mime.TypeByExtension("")
 		return ""
 	}
 }
