@@ -236,6 +236,24 @@ if (typeof document !== "undefined") {
       cameraVideo.srcObject = null;
     }
 
+    function handleCameraTrackEnded() {
+      if (!cameraStream) return;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        discardCurrentRecording = true;
+        cameraStatus.textContent = "Camera or microphone access ended, or the device disconnected. The active recording is being discarded.";
+        mediaRecorder.stop();
+        return;
+      }
+      stopCameraTracks();
+      cameraPanel.hidden = true;
+      takePhotoButton.hidden = true;
+      startVideoButton.hidden = true;
+      stopVideoButton.hidden = true;
+      photoButton.disabled = false;
+      videoButton.disabled = false;
+      status.textContent = "Camera or microphone access ended, or the device disconnected. No capture was saved. Reconnect the device or choose an existing file.";
+    }
+
     function closeCamera() {
       cameraRequestId += 1;
       if (mediaRecorder && mediaRecorder.state !== "inactive") {
@@ -281,6 +299,9 @@ if (typeof document !== "undefined") {
             return;
           }
           cameraStream = stream;
+          for (const track of cameraStream.getTracks()) {
+            track.addEventListener("ended", handleCameraTrackEnded, {once:true});
+          }
           videoHasNoAudio = false;
         } catch (error) {
           if (mode !== "video" || !["NotAllowedError", "PermissionDeniedError"].includes(error?.name)) throw error;
@@ -291,6 +312,9 @@ if (typeof document !== "undefined") {
             return;
           }
           cameraStream = stream;
+          for (const track of cameraStream.getTracks()) {
+            track.addEventListener("ended", handleCameraTrackEnded, {once:true});
+          }
           videoHasNoAudio = true;
         }
         cameraVideo.srcObject = cameraStream;
