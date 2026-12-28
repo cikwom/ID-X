@@ -52,3 +52,15 @@
 .evidence-scan-state.rejected{color:#a33a35}
 .evidence-admin-item .button{margin-left:auto}
 @media(max-width:760px){.evidence-admin-item{align-items:flex-start;flex-direction:column}.evidence-admin-item .button{margin-left:0}}
+
+
+/* Retention governance is a preview only; it never performs deletion. */
+.retention-workspace{margin-top:24px;padding:20px;border:1px solid var(--line);border-radius:12px;background:var(--paper)}
+.retention-workspace .section-title{align-items:flex-start;gap:18px}
+.retention-workspace .section-title h2{margin:0 0 6px}
+.retention-workspace .section-title .muted{max-width:760px}
+.retention-results{display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:10px;margin-top:14px}
+.retention-result-card{padding:14px;border:1px solid var(--line);border-radius:8px;background:var(--surface)}
+.retention-result-card strong{text-transform:capitalize}
+.retention-result-card p{font-size:12px;margin:7px 0 0;line-height:1.45}
+@media(max-width:760px){.retention-workspace .section-title{flex-direction:column}.retention-workspace .section-title button{width:100%}}
