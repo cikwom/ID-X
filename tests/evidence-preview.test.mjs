@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evidenceKind, validateEvidenceFiles, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES} from "../evidence-preview.mjs";
+import {evidenceKind, validateEvidenceFiles, uploadEvidenceFiles, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES} from "../evidence-preview.mjs";
 
 const file = (name, type, size = 1024, lastModified = 1) => ({name, type, size, lastModified});
 
@@ -42,4 +42,49 @@ test("reports a valid local-only selection without implying upload", () => {
   const result = validateEvidenceFiles([file("proof.pdf", "application/pdf")]);
   assert.equal(result.valid, true);
   assert.match(result.message, /selected for local preview only/);
+});
+
+
+test("uploads only after a valid accepted case reference and reports pending scan", async () => {
+  const evidence = new Blob(["private test evidence"], {type:"application/pdf"});
+  Object.defineProperty(evidence, "name", {value:"proof.pdf"});
+  let request;
+  const results = await uploadEvidenceFiles("IDX-" + "A".repeat(32), [evidence], async (url, options) => {
+    request = {url, options};
+    return new Response(JSON.stringify({evidence_id:"evidence-id", scan_status:"pending"}), {
+      status:202, headers:{"Content-Type":"application/json"}
+    });
+  });
+  assert.equal(request.url, "/api/v1/complaints/evidence");
+  assert.equal(request.options.method, "POST");
+  assert.equal(request.options.body.get("case_reference"), "IDX-" + "A".repeat(32));
+  assert.equal(request.options.body.get("file").name, "proof.pdf");
+  assert.equal(results[0].stored, true);
+  assert.equal(results[0].scanStatus, "pending");
+});
+
+test("records scanner rejection as stored but never as clean", async () => {
+  const evidence = new Blob(["rejected"], {type:"image/png"});
+  Object.defineProperty(evidence, "name", {value:"image.png"});
+  const results = await uploadEvidenceFiles("IDX-" + "B".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({evidence_id:"evidence-id", scan_status:"rejected"}), {
+      status:422, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, true);
+  assert.equal(results[0].scanStatus, "rejected");
+});
+
+test("keeps files local when upload is unavailable and rejects missing case references", async () => {
+  const evidence = new Blob(["local only"], {type:"image/jpeg"});
+  Object.defineProperty(evidence, "name", {value:"photo.jpg"});
+  const results = await uploadEvidenceFiles("IDX-" + "C".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({error:"evidence_upload_unavailable"}), {
+      status:503, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, false);
+  await assert.rejects(() => uploadEvidenceFiles("", [evidence], async () => {
+    throw new Error("must not be called");
+  }), /accepted case reference/);
 });
