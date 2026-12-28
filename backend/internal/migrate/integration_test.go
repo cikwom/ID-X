@@ -518,7 +518,7 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err != nil { t.Fatal(err) }
 	if bytes.Contains(infectedCiphertext, []byte("INFECTED_TEST_FIXTURE")) { t.Fatal("rejected evidence was not encrypted at rest") }
 
-	pendingProcessor, pendingQuarantineRaw, _ := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{err: errors.New("scanner unavailable")})
+	pendingProcessor, pendingQuarantineRaw, pendingCleanRaw := newIntegrationEvidenceProcessor(t, integrationEvidenceScanner{err: errors.New("scanner unavailable")})
 	pendingAPI := httpapi.NewWithEvidenceSettings(db, nil, testEncryptionKey, testRateLimitKey, true, pendingProcessor)
 	pendingBytes := append([]byte("%PDF-1.7\n"), []byte("PENDING_SCAN_FIXTURE")...)
 	pendingResponse := uploadEvidence(pendingAPI, anonymousResult.CaseReference, "pending.pdf", pendingBytes)
@@ -535,6 +535,48 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	_ = pendingRaw.Close()
 	if err != nil { t.Fatal(err) }
 	if bytes.Contains(pendingCiphertext, []byte("PENDING_SCAN_FIXTURE")) { t.Fatal("pending evidence was not encrypted at rest") }
+
+	// A second process can claim the pending row with SKIP LOCKED, rescan it,
+	// promote it to clean storage, and commit the scan transition and audit.
+	retryKey := []byte("0123456789abcdef0123456789ABCDEF")
+	retryQuarantine, err := evidence.NewEncryptedStore(pendingQuarantineRaw, retryKey, 3)
+	if err != nil { t.Fatal(err) }
+	retryClean, err := evidence.NewEncryptedStore(pendingCleanRaw, retryKey, 3)
+	if err != nil { t.Fatal(err) }
+	retryProcessor := &evidence.Processor{
+		Quarantine: retryQuarantine,
+		Clean: retryClean,
+		Scanner: integrationEvidenceScanner{clean: true},
+	}
+	worker := &evidence.PendingScanWorker{DB: db, Processor: retryProcessor, BatchSize: 5}
+	processed, err := worker.ProcessBatch(ctx)
+	if err != nil || processed != 1 {
+		t.Fatalf("pending evidence retry worker processed %d rows, err=%v", processed, err)
+	}
+	var retriedStatus string
+	var retriedScannedAt bool
+	if err := db.QueryRowContext(ctx, "SELECT scan_status, scanned_at IS NOT NULL FROM complaint_evidence_objects WHERE storage_object_key = $1", pendingKey).Scan(&retriedStatus, &retriedScannedAt); err != nil { t.Fatal(err) }
+	if retriedStatus != "clean" || !retriedScannedAt {
+		t.Fatalf("pending evidence was not promoted after retry: status=%s scanned=%t", retriedStatus, retriedScannedAt)
+	}
+	if _, err := pendingQuarantineRaw.OpenRaw(ctx, pendingKey); !os.IsNotExist(err) {
+		t.Fatalf("retried clean evidence should leave quarantine: %v", err)
+	}
+	retriedCleanRaw, err := pendingCleanRaw.OpenRaw(ctx, pendingKey)
+	if err != nil { t.Fatalf("retried evidence missing from clean storage: %v", err) }
+	retriedCiphertext, err := io.ReadAll(retriedCleanRaw)
+	_ = retriedCleanRaw.Close()
+	if err != nil { t.Fatal(err) }
+	if bytes.Contains(retriedCiphertext, []byte("PENDING_SCAN_FIXTURE")) {
+		t.Fatal("retried clean evidence was not encrypted at rest")
+	}
+	var retryAuditCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_audit_events WHERE complaint_id = $1::uuid AND action = 'evidence_scan_completed'", anonymousID).Scan(&retryAuditCount); err != nil { t.Fatal(err) }
+	if retryAuditCount != 1 { t.Fatalf("expected one scan retry audit event, got %d", retryAuditCount) }
+	if processed, err := worker.ProcessBatch(ctx); err != nil || processed != 0 {
+		t.Fatalf("idempotent retry should not process a completed row: processed=%d err=%v", processed, err)
+	}
+
 
 	unsupportedResponse := uploadEvidence(evidenceAPI, anonymousResult.CaseReference, "unsupported.txt", []byte("not an allowed evidence type"))
 	if unsupportedResponse.Code != http.StatusUnsupportedMediaType {
