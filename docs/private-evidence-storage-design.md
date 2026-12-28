@@ -23,8 +23,8 @@ The scanner speaks the ClamAV daemon INSTREAM protocol over TCP. The daemon must
 
 This is a foundation, not a completed upload service:
 
-- The plain FileStore adapter stores bytes as provided. Evidence must be wrapped in EncryptedStore for encryption at rest; this package does not yet instantiate it in the API service.
-- Evidence key material is supplied externally as a base64-encoded 32-byte key, with a positive key version recorded in the evidence manifest by migration 0011. It must be distinct from complaint and rate-limit keys. The configuration loader validates separate private roots and a private/loopback ClamAV IP:port. ID_X_EVIDENCE_STORAGE_ENABLED initializes the upload route, but complaint intake must also be enabled.
+- The plain FileStore adapter stores bytes as provided. The API wraps both configured quarantine and clean FileStore instances in EncryptedStore; the evidence processor rejects unencrypted stores.
+- Evidence key material is supplied externally as a base64-encoded 32-byte key, with a positive key version recorded in the evidence manifest by migration 0011. Migration 0012 adds bounded retry scheduling and an index for pending scans. It must be distinct from complaint and rate-limit keys. The configuration loader validates separate private roots and a private/loopback ClamAV IP:port. ID_X_EVIDENCE_STORAGE_ENABLED initializes the upload route, but complaint intake must also be enabled.
 - Key rotation/keyring support, re-encryption of existing evidence, managed key custody, and disaster-recovery key escrow are not implemented. Losing the key makes evidence unrecoverable.
 - The filesystem adapter is a single-host development option. It is not shared storage for multiple API instances and is not a production deployment recommendation.
 - The opt-in POST /api/v1/complaints/evidence multipart endpoint is connected to encrypted quarantine/clean stores and complaint_evidence_objects. It accepts one file per request, receives the case reference in the multipart body rather than the URL, and enforces five files/100 MiB total per complaint.
