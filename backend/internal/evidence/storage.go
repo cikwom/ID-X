@@ -217,9 +217,10 @@ func DetectMediaType(prefix []byte) string {
 	case len(prefix) >= 12 && string(prefix[:4]) == "RIFF" && string(prefix[8:12]) == "WEBP":
 		return "image/webp"
 	case len(prefix) >= 12 && string(prefix[4:8]) == "ftyp" &&
-		(strings.HasPrefix(string(prefix[8:12]), "hei") || string(prefix[8:12]) == "mif1"):
+		isHEICBrand(string(prefix[8:12])):
 		return "image/heic"
-	case len(prefix) >= 12 && string(prefix[4:8]) == "ftyp":
+	case len(prefix) >= 12 && string(prefix[4:8]) == "ftyp" &&
+		isMP4VideoBrand(string(prefix[8:12])):
 		return "video/mp4"
 	case len(prefix) >= 4 && string(prefix[:4]) == "\x1a\x45\xdf\xa3":
 		return "video/webm"
@@ -247,4 +248,24 @@ func (s *FileStore) Delete(ctx context.Context, key string) error {
 		return errors.New("evidence object is not a regular file")
 	}
 	return os.Remove(path)
+}
+
+
+func isHEICBrand(brand string) bool {
+	switch brand {
+	case "heic", "heix", "hevc", "hevx", "heim", "heis", "hevm", "hevs":
+		return true
+	default:
+		return false
+	}
+}
+
+func isMP4VideoBrand(brand string) bool {
+	switch brand {
+	case "isom", "iso2", "iso3", "iso4", "iso5", "iso6", "mp41", "mp42",
+		"avc1", "M4V ", "dash", "MSNV", "3gp4", "3gp5", "3gp6":
+		return true
+	default:
+		return false
+	}
 }
