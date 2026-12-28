@@ -82,6 +82,10 @@ func main() {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	if evidenceProcessor != nil {
+		go evidence.RunPendingScanRetries(ctx, db, evidenceProcessor, logger, time.Minute)
+	}
+
 	go func() {
 		logger.Info("ID-X API starting", "port", cfg.Port)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
