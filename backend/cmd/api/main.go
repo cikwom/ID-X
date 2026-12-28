@@ -78,7 +78,7 @@ func main() {
 		evidenceProcessor = &evidence.Processor{
 			Quarantine: quarantine,
 			Clean: cleanStore,
-			Scanner: evidence.ClamAVScanner{Address: cfg.EvidenceClamAVAddress, Timeout: cfg.EvidenceScannerTimeout},
+			Scanner: evidence.ClamAVScanner{Address: cfg.EvidenceClamAVAddress, Timeout: cfg.EvidenceScannerTimeout, MaxSignatureAge: cfg.EvidenceClamAVMaxSignatureAge},
 		}
 	}
 

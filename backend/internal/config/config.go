@@ -26,6 +26,7 @@ type Config struct {
 	EvidenceCleanRoot string
 	EvidenceClamAVAddress string
 	EvidenceScannerTimeout time.Duration
+	EvidenceClamAVMaxSignatureAge time.Duration
 	EvidenceStorageBackend string
 	EvidenceS3Endpoint string
 	EvidenceS3Region string
@@ -129,6 +130,7 @@ func Load() (Config, error) {
 	var evidenceQuarantineRoot, evidenceCleanRoot, evidenceClamAVAddress string
 	var evidenceS3Endpoint, evidenceS3Region, evidenceS3QuarantineBucket, evidenceS3CleanBucket, evidenceS3AccessKey, evidenceS3SecretKey string
 	evidenceScannerTimeout := 30 * time.Second
+	evidenceClamAVMaxSignatureAge := 48 * time.Hour
 	if evidenceStorageEnabled {
 		if evidenceStorageBackend == "filesystem" {
 			var pathErr error
@@ -161,6 +163,13 @@ func Load() (Config, error) {
 			}
 			evidenceScannerTimeout = time.Duration(seconds) * time.Second
 		}
+		if maxAgeValue := strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_CLAMAV_MAX_SIGNATURE_AGE_HOURS")); maxAgeValue != "" {
+			hours, parseErr := strconv.Atoi(maxAgeValue)
+			if parseErr != nil || hours < 1 || hours > 720 {
+				return Config{}, fmt.Errorf("ID_X_EVIDENCE_CLAMAV_MAX_SIGNATURE_AGE_HOURS must be between 1 and 720")
+			}
+			evidenceClamAVMaxSignatureAge = time.Duration(hours) * time.Hour
+		}
 	}
 
 	return Config{
@@ -176,6 +185,7 @@ func Load() (Config, error) {
 		EvidenceCleanRoot: evidenceCleanRoot,
 		EvidenceClamAVAddress: evidenceClamAVAddress,
 		EvidenceScannerTimeout: evidenceScannerTimeout,
+		EvidenceClamAVMaxSignatureAge: evidenceClamAVMaxSignatureAge,
 		EvidenceStorageBackend: evidenceStorageBackend,
 		EvidenceS3Endpoint: evidenceS3Endpoint,
 		EvidenceS3Region: evidenceS3Region,
