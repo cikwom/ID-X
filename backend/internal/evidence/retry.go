@@ -1,0 +1,289 @@
+package evidence
+
+import (
+	"context"
+	"crypto/sha256"
+	"database/sql"
+	"errors"
+	"fmt"
+	"io"
+	"log/slog"
+	"os"
+	"time"
+)
+
+type pendingEvidence struct {
+	ID        string
+	ObjectKey string
+	Info      ObjectInfo
+}
+
+func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo) (ScanStatus, error) {
+	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
+		return ScanPending, errors.New("evidence quarantine, clean storage, and malware scanner are required")
+	}
+	if !validObjectKey(objectKey) {
+		return ScanPending, ErrInvalidObjectKey
+	}
+	if _, ok := p.Quarantine.(interface{ encryptedEvidenceStore() }); !ok {
+		return ScanPending, errors.New("evidence quarantine must use authenticated encryption at rest")
+	}
+	if _, ok := p.Clean.(interface{ encryptedEvidenceStore() }); !ok {
+		return ScanPending, errors.New("clean evidence storage must use authenticated encryption at rest")
+	}
+	if expected.Size <= 0 || expected.Size > MaxEvidenceBytes || expected.MediaType == "" {
+		return ScanPending, errors.New("pending evidence manifest metadata is invalid")
+	}
+
+	quarantined, err := p.Quarantine.Open(ctx, objectKey)
+	if errors.Is(err, os.ErrNotExist) {
+		clean, cleanErr := p.Clean.Open(ctx, objectKey)
+		if cleanErr != nil {
+			return ScanPending, fmt.Errorf("pending evidence exists in neither quarantine nor clean storage: %w", cleanErr)
+		}
+		defer clean.Close()
+		if verifyErr := verifyEvidenceObject(clean, expected); verifyErr != nil {
+			return ScanPending, fmt.Errorf("verify previously promoted evidence: %w", verifyErr)
+		}
+		return ScanClean, nil
+	}
+	if err != nil {
+		return ScanPending, fmt.Errorf("open pending evidence quarantine object: %w", err)
+	}
+
+	cleanResult, scanErr := p.Scanner.Scan(ctx, quarantined)
+	closeErr := quarantined.Close()
+	if scanErr != nil {
+		return ScanPending, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
+	}
+	if closeErr != nil {
+		return ScanPending, fmt.Errorf("close quarantined evidence after retry scan: %w", closeErr)
+	}
+	if !cleanResult {
+		return ScanRejected, nil
+	}
+
+	cleanObject, openCleanErr := p.Clean.Open(ctx, objectKey)
+	if openCleanErr == nil {
+		verifyErr := verifyEvidenceObject(cleanObject, expected)
+		closeErr = cleanObject.Close()
+		if verifyErr != nil {
+			return ScanPending, fmt.Errorf("existing clean evidence failed integrity verification: %w", verifyErr)
+		}
+		if closeErr != nil {
+			return ScanPending, fmt.Errorf("close existing clean evidence: %w", closeErr)
+		}
+	} else if errors.Is(openCleanErr, os.ErrNotExist) {
+		quarantined, err = p.Quarantine.Open(ctx, objectKey)
+		if err != nil {
+			return ScanPending, fmt.Errorf("reopen pending quarantine object: %w", err)
+		}
+		promoted, promoteErr := p.Clean.Put(ctx, objectKey, quarantined, MaxEvidenceBytes)
+		closeErr = quarantined.Close()
+		if promoteErr != nil {
+			return ScanPending, fmt.Errorf("promote pending evidence: %w", promoteErr)
+		}
+		if closeErr != nil {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, fmt.Errorf("close quarantine stream after promotion: %w", closeErr)
+		}
+		if promoted.Size != expected.Size || promoted.SHA256 != expected.SHA256 || promoted.MediaType != expected.MediaType {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, errors.New("pending evidence integrity changed during promotion")
+		}
+	} else {
+		return ScanPending, fmt.Errorf("open clean evidence store: %w", openCleanErr)
+	}
+
+	if err := p.Quarantine.Delete(ctx, objectKey); err != nil {
+		return ScanPending, fmt.Errorf("clean evidence is verified but quarantine cleanup failed: %w", err)
+	}
+	return ScanClean, nil
+}
+
+func verifyEvidenceObject(source io.Reader, expected ObjectInfo) error {
+	hash := sha256.New()
+	prefix := make([]byte, 0, 512)
+	buffer := make([]byte, 32*1024)
+	var size int64
+	for {
+		n, readErr := source.Read(buffer)
+		if n > 0 {
+			size += int64(n)
+			if size > MaxEvidenceBytes {
+				return ErrEvidenceTooLarge
+			}
+			if len(prefix) < 512 {
+				remaining := 512 - len(prefix)
+				if n < remaining {
+					remaining = n
+				}
+				prefix = append(prefix, buffer[:remaining]...)
+			}
+			_, _ = hash.Write(buffer[:n])
+		}
+		if readErr == io.EOF {
+			break
+		}
+		if readErr != nil {
+			return fmt.Errorf("read authenticated evidence object: %w", readErr)
+		}
+		if n == 0 {
+			return io.ErrNoProgress
+		}
+	}
+	var digest [32]byte
+	copy(digest[:], hash.Sum(nil))
+	if size != expected.Size || digest != expected.SHA256 || DetectMediaType(prefix) != expected.MediaType {
+		return errors.New("evidence size, digest, or media type does not match the manifest")
+	}
+	return nil
+}
+
+// RunPendingScanRetries periodically retries quarantined evidence. PostgreSQL
+// advisory locks prevent two API instances from scanning the same manifest row.
+func RunPendingScanRetries(ctx context.Context, db *sql.DB, processor *Processor, logger *slog.Logger, interval time.Duration) {
+	if db == nil || processor == nil {
+		return
+	}
+	if logger == nil {
+		logger = slog.Default()
+	}
+	if interval <= 0 {
+		interval = time.Minute
+	}
+	runPendingScanRetryBatch(ctx, db, processor, logger)
+	ticker := time.NewTicker(interval)
+	defer ticker.Stop()
+	for {
+		select {
+		case <-ctx.Done():
+			return
+		case <-ticker.C:
+			runPendingScanRetryBatch(ctx, db, processor, logger)
+		}
+	}
+}
+
+func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Processor, logger *slog.Logger) {
+	keyVersion, ok := processor.KeyVersion()
+	if !ok {
+		return
+	}
+	rows, err := db.QueryContext(ctx, `
+		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size
+		FROM complaint_evidence_objects
+		WHERE scan_status = 'pending' AND encryption_key_version = $1
+		ORDER BY created_at ASC
+		LIMIT 25
+	`, int64(keyVersion))
+	if err != nil {
+		if ctx.Err() == nil {
+			logger.Error("pending evidence retry query failed", "error", err)
+		}
+		return
+	}
+	pending := make([]pendingEvidence, 0, 25)
+	for rows.Next() {
+		var item pendingEvidence
+		var digest []byte
+		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size); err != nil {
+			logger.Error("pending evidence retry row scan failed", "error", err)
+			_ = rows.Close()
+			return
+		}
+		if len(digest) != len(item.Info.SHA256) {
+			logger.Error("pending evidence manifest digest has invalid length", "evidence_id", item.ID)
+			continue
+		}
+		copy(item.Info.SHA256[:], digest)
+		pending = append(pending, item)
+	}
+	if err := rows.Err(); err != nil {
+		logger.Error("pending evidence retry rows failed", "error", err)
+		_ = rows.Close()
+		return
+	}
+	_ = rows.Close()
+
+	for _, item := range pending {
+		if ctx.Err() != nil {
+			return
+		}
+		retryPendingEvidence(ctx, db, processor, logger, item)
+	}
+}
+
+func retryPendingEvidence(ctx context.Context, db *sql.DB, processor *Processor, logger *slog.Logger, item pendingEvidence) {
+	conn, err := db.Conn(ctx)
+	if err != nil {
+		logger.Error("pending evidence retry connection failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	defer conn.Close()
+
+	var locked bool
+	if err := conn.QueryRowContext(ctx, `SELECT pg_try_advisory_lock(hashtextextended($1, 0))`, item.ID).Scan(&locked); err != nil {
+		logger.Error("pending evidence retry lock failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	if !locked {
+		return
+	}
+	defer func() {
+		unlockCtx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
+		defer cancel()
+		if _, err := conn.ExecContext(unlockCtx, `SELECT pg_advisory_unlock(hashtextextended($1, 0))`, item.ID); err != nil {
+			logger.Error("pending evidence retry unlock failed", "evidence_id", item.ID, "error", err)
+		}
+	}()
+
+	status, processErr := processor.RetryQuarantined(ctx, item.ObjectKey, item.Info)
+	if processErr != nil {
+		if ctx.Err() == nil {
+			logger.Warn("pending evidence remains quarantined after retry", "evidence_id", item.ID, "error", processErr)
+		}
+		return
+	}
+	if status == ScanPending {
+		return
+	}
+
+	tx, err := db.BeginTx(ctx, nil)
+	if err != nil {
+		logger.Error("pending evidence status transaction failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	defer tx.Rollback()
+	updated, err := tx.ExecContext(ctx, `
+		UPDATE complaint_evidence_objects
+		SET scan_status = $2, scanned_at = now()
+		WHERE id = $1::uuid AND scan_status = 'pending'
+	`, item.ID, string(status))
+	if err != nil {
+		logger.Error("pending evidence status update failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	affected, err := updated.RowsAffected()
+	if err != nil || affected == 0 {
+		if err != nil {
+			logger.Error("pending evidence update result unavailable", "evidence_id", item.ID, "error", err)
+		}
+		return
+	}
+	metadata := fmt.Sprintf("{\"evidence_id\":%q,\"scan_status\":%q,\"media_type\":%q,\"byte_size\":%d}",
+		item.ID, string(status), item.Info.MediaType, item.Info.Size)
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
+		SELECT complaint_id, 'system', 'evidence_scan_retried', 'success', $2::jsonb
+		FROM complaint_evidence_objects WHERE id = $1::uuid
+	`, item.ID, metadata); err != nil {
+		logger.Error("pending evidence retry audit failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	if err := tx.Commit(); err != nil {
+		logger.Error("pending evidence retry commit failed", "evidence_id", item.ID, "error", err)
+		return
+	}
+	logger.Info("pending evidence scan retry completed", "evidence_id", item.ID, "scan_status", status)
+}
