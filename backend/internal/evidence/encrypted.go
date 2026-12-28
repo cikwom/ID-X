@@ -2,6 +2,7 @@ package evidence
 
 import (
 	"bufio"
+	"bytes"
 	"context"
 	"crypto/aes"
 	"crypto/cipher"
@@ -10,10 +11,13 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 )
 
 var encryptedEvidenceMagic = []byte("IDXEVID1")
+
+const encryptedFooterMarker uint32 = ^uint32(0)
 
 type EncryptedStore struct {
 	store   RawObjectStore
@@ -98,6 +102,7 @@ func (s *EncryptedStore) Open(ctx context.Context, objectKey string) (io.ReadClo
 		aead: aead,
 		objectKey: objectKey,
 		version: s.version,
+		hash: sha256.New(),
 	}, nil
 }
 
@@ -185,10 +190,27 @@ func encryptEvidence(ctx context.Context, destination io.Writer, objectKey strin
 	if info.MediaType == "" {
 		return info, ErrUnsupportedEvidenceType
 	}
-	if err := writeAll(destination, []byte{0, 0, 0, 0}); err != nil {
-		return info, fmt.Errorf("finish encrypted evidence stream: %w", err)
-	}
 	copy(info.SHA256[:], hash.Sum(nil))
+	summary := make([]byte, 16+sha256.Size)
+	binary.BigEndian.PutUint64(summary[:8], uint64(info.Size))
+	binary.BigEndian.PutUint64(summary[8:16], chunkIndex)
+	copy(summary[16:], info.SHA256[:])
+	footerNonce := make([]byte, aead.NonceSize())
+	if _, err := rand.Read(footerNonce); err != nil {
+		return info, fmt.Errorf("generate evidence footer nonce: %w", err)
+	}
+	footer := aead.Seal(nil, footerNonce, summary, evidenceAAD(objectKey, version, ^uint64(0)))
+	var footerMarker [4]byte
+	binary.BigEndian.PutUint32(footerMarker[:], encryptedFooterMarker)
+	if err := writeAll(destination, footerMarker[:]); err != nil {
+		return info, fmt.Errorf("write encrypted evidence footer marker: %w", err)
+	}
+	if err := writeAll(destination, footerNonce); err != nil {
+		return info, fmt.Errorf("write encrypted evidence footer nonce: %w", err)
+	}
+	if err := writeAll(destination, footer); err != nil {
+		return info, fmt.Errorf("write encrypted evidence footer: %w", err)
+	}
 	return info, nil
 }
 
@@ -204,6 +226,7 @@ type encryptedEvidenceReader struct {
 	version    uint32
 	chunkIndex uint64
 	totalSize  int64
+	hash       hash.Hash
 	current    []byte
 	done       bool
 	terminalErr error
@@ -252,16 +275,10 @@ func (r *encryptedEvidenceReader) loadChunk() error {
 		return fmt.Errorf("read encrypted evidence chunk length: %w", err)
 	}
 	length := binary.BigEndian.Uint32(lengthBytes[:])
-	if length == 0 {
-		if _, err := r.reader.ReadByte(); err == nil {
-			return errors.New("unexpected trailing bytes after encrypted evidence")
-		} else if err != io.EOF {
-			return fmt.Errorf("verify encrypted evidence terminator: %w", err)
-		}
-		r.done = true
-		return nil
+	if length == encryptedFooterMarker {
+		return r.verifyFooter()
 	}
-	if length < uint32(r.aead.Overhead()) || length > uint32(EvidenceChunkSize)+uint32(r.aead.Overhead()) {
+	if length == 0 || length < uint32(r.aead.Overhead()) || length > uint32(EvidenceChunkSize)+uint32(r.aead.Overhead()) {
 		return errors.New("invalid encrypted evidence chunk size")
 	}
 	nonce := make([]byte, r.aead.NonceSize())
@@ -282,6 +299,7 @@ func (r *encryptedEvidenceReader) loadChunk() error {
 	if r.totalSize+int64(len(plaintext)) > MaxEvidenceBytes {
 		return ErrEvidenceTooLarge
 	}
+	_, _ = r.hash.Write(plaintext)
 	r.totalSize += int64(len(plaintext))
 	r.chunkIndex++
 	r.current = plaintext
@@ -290,4 +308,32 @@ func (r *encryptedEvidenceReader) loadChunk() error {
 
 func (r *encryptedEvidenceReader) Close() error {
 	return r.source.Close()
+}
+
+
+func (r *encryptedEvidenceReader) verifyFooter() error {
+	nonce := make([]byte, r.aead.NonceSize())
+	if _, err := io.ReadFull(r.reader, nonce); err != nil {
+		return fmt.Errorf("read encrypted evidence footer nonce: %w", err)
+	}
+	ciphertext := make([]byte, 16+sha256.Size+r.aead.Overhead())
+	if _, err := io.ReadFull(r.reader, ciphertext); err != nil {
+		return fmt.Errorf("read encrypted evidence footer: %w", err)
+	}
+	summary, err := r.aead.Open(nil, nonce, ciphertext, evidenceAAD(r.objectKey, r.version, ^uint64(0)))
+	if err != nil {
+		return errors.New("encrypted evidence footer authentication failed")
+	}
+	expectedSize := binary.BigEndian.Uint64(summary[:8])
+	expectedChunks := binary.BigEndian.Uint64(summary[8:16])
+	if expectedSize != uint64(r.totalSize) || expectedChunks != r.chunkIndex || !bytes.Equal(summary[16:], r.hash.Sum(nil)) {
+		return errors.New("encrypted evidence stream integrity check failed")
+	}
+	if _, err := r.reader.ReadByte(); err == nil {
+		return errors.New("unexpected trailing bytes after encrypted evidence footer")
+	} else if err != io.EOF {
+		return fmt.Errorf("verify encrypted evidence footer: %w", err)
+	}
+	r.done = true
+	return nil
 }
