@@ -118,7 +118,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 	result, processErr := s.evidenceProcessor.Ingest(r.Context(), filePart)
 	closeErr := filePart.Close()
 	if result.ObjectKey == "" {
-		if errors.Is(processErr, evidence.ErrEvidenceTooLarge) {
+		var maxBytesError *http.MaxBytesError
+		if errors.Is(processErr, evidence.ErrEvidenceTooLarge) || errors.As(processErr, &maxBytesError) {
 			writeError(w, http.StatusRequestEntityTooLarge, "evidence_too_large")
 		} else if errors.Is(processErr, evidence.ErrUnsupportedEvidenceType) {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_evidence_type")
@@ -151,7 +152,12 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 			_ = extraPart.Close()
 		}
 		cleanupObject()
-		writeError(w, http.StatusBadRequest, "one_evidence_file_per_request")
+		var maxBytesError *http.MaxBytesError
+		if errors.As(extraErr, &maxBytesError) {
+			writeError(w, http.StatusRequestEntityTooLarge, "evidence_too_large")
+		} else {
+			writeError(w, http.StatusBadRequest, "one_evidence_file_per_request")
+		}
 		return
 	}
 	if existingBytes+result.Info.Size > evidence.MaxEvidenceBytes {
