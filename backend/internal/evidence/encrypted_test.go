@@ -147,7 +147,7 @@ func newTestEncryptedStore(t *testing.T, root string) (*EncryptedStore, *FileSto
 
 func TestMaxStoredEvidenceBytesIncludesHeaderChunksAndAuthenticatedFooter(t *testing.T) {
 	expected := MaxEvidenceBytes + maxEvidenceChunks*(4+12+16) +
-		int64(len(encryptedEvidenceMagic)+4) + int64(4+12+16+sha256.Size)
+		int64(len(encryptedEvidenceMagic)+4) + int64(4+12+16+sha256.Size+16)
 	if MaxStoredEvidenceBytes != expected {
 		t.Fatalf("stored evidence bound = %d, want %d", MaxStoredEvidenceBytes, expected)
 	}
