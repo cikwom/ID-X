@@ -121,6 +121,8 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		var maxBytesError *http.MaxBytesError
 		if errors.Is(processErr, evidence.ErrEvidenceTooLarge) || errors.As(processErr, &maxBytesError) {
 			writeError(w, http.StatusRequestEntityTooLarge, "evidence_too_large")
+		} else if errors.Is(processErr, evidence.ErrEmptyEvidence) {
+			writeError(w, http.StatusBadRequest, "empty_evidence_file")
 		} else if errors.Is(processErr, evidence.ErrUnsupportedEvidenceType) {
 			writeError(w, http.StatusUnsupportedMediaType, "unsupported_evidence_type")
 		} else if processErr != nil {
