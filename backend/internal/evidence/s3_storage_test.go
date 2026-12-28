@@ -23,6 +23,19 @@ func TestS3RawStoreStoresAndRetrievesEncryptedObject(t *testing.T) {
 		switch r.Method {
 		case http.MethodHead:
 			w.WriteHeader(http.StatusOK)
+		case http.MethodGet:
+			if r.URL.Query().Has("versioning") {
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>`))
+				return
+			}
+			mu.Lock()
+			data, ok := objects[r.URL.Path]
+			mu.Unlock()
+			if !ok { http.NotFound(w, r); return }
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			w.Header().Set("Content-Type", "application/octet-stream")
+			_, _ = w.Write(data)
 		case http.MethodPut:
 			data, err := io.ReadAll(r.Body)
 			if err != nil { http.Error(w, "read body", http.StatusBadRequest); return }
@@ -34,14 +47,6 @@ func TestS3RawStoreStoresAndRetrievesEncryptedObject(t *testing.T) {
 			}
 			w.Header().Set("ETag", "\"test-etag\"")
 			w.WriteHeader(http.StatusOK)
-		case http.MethodGet:
-			mu.Lock()
-			data, ok := objects[r.URL.Path]
-			mu.Unlock()
-			if !ok { http.NotFound(w, r); return }
-			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
-			w.Header().Set("Content-Type", "application/octet-stream")
-			_, _ = w.Write(data)
 		case http.MethodDelete:
 			mu.Lock()
 			delete(objects, r.URL.Path)
@@ -110,6 +115,17 @@ func TestEncryptedStoreWrapsS3ObjectsBeforePersistence(t *testing.T) {
 		switch r.Method {
 		case http.MethodHead:
 			w.WriteHeader(http.StatusOK)
+		case http.MethodGet:
+			if r.URL.Query().Has("versioning") {
+				w.Header().Set("Content-Type", "application/xml")
+				_, _ = w.Write([]byte(`<VersioningConfiguration xmlns="http://s3.amazonaws.com/doc/2006-03-01/"><Status>Enabled</Status></VersioningConfiguration>`))
+				return
+			}
+			mu.Lock()
+			data := append([]byte(nil), stored...)
+			mu.Unlock()
+			w.Header().Set("Content-Length", fmt.Sprint(len(data)))
+			_, _ = w.Write(data)
 		case http.MethodPut:
 			data, err := io.ReadAll(r.Body)
 			if err != nil { http.Error(w, "read body", http.StatusBadRequest); return }
