@@ -2,7 +2,7 @@
 
 ## Scope of this change
 
-This package establishes a first server-side evidence-storage and malware-scanning foundation. It is deliberately not connected to public complaint intake or any HTTP upload route.
+The evidence package provides private encrypted storage, malware scanning, and the opt-in multipart upload route described below. The upload route remains disabled unless both complaint intake and evidence storage are explicitly configured.
 
 Implemented in backend/internal/evidence:
 
@@ -29,8 +29,8 @@ This is a foundation, not a completed upload service:
 - The filesystem adapter is a single-host development option. It is not shared storage for multiple API instances and is not a production deployment recommendation.
 - The opt-in POST /api/v1/complaints/evidence multipart endpoint is connected to encrypted quarantine/clean stores and complaint_evidence_objects. It accepts one file per request, receives the case reference in the multipart body rather than the URL, and enforces five files/100 MiB total per complaint.
 - The upload writes a pending manifest row first, then records the scanner's clean/rejected transition in the same transaction. The receipt audit records evidence ID, media type, size, and scan status without storing the original filename or case reference. If scanning fails, the manifest remains pending and the encrypted object remains in quarantine.
-- The browser still only previews files locally; it does not call the upload endpoint yet. There is no background retry worker for pending scans and no role-restricted evidence listing/download route.
+- The browser still only previews files locally; it does not call the upload endpoint yet. A background worker checks up to 25 due pending objects every minute, using PostgreSQL advisory locks to prevent concurrent processing across API instances. Failed retries are scheduled with bounded exponential backoff (one minute up to one hour), with a 1,000-attempt ceiling that requires manual review. It re-scans the encrypted quarantine object, verifies the manifest size/SHA-256/media type, promotes only clean content, and commits the manifest transition with a system audit event. Scanner, storage, or audit failures leave the manifest pending and inaccessible; later ticks retry it. Only rows matching the configured evidence key version are processed. There is no role-restricted evidence listing/download route.
 - There is no retention/deletion worker, legal-hold-aware object purge, backup coverage, or restore drill yet.
 - No production storage root, ClamAV daemon, live database, or deployment has been configured.
 
-Keep complaint intake disabled. Do not upload real evidence or expose a file URL. The next implementation work must add a retry worker for pending scans, then role-restricted evidence listing and download with append-only access auditing. Any download handler must fully consume and verify the authenticated footer, plaintext size, and SHA-256 digest before sending evidence to a requester; a streaming reader can report truncation only when consumed to EOF. The frontend upload flow, production shared storage, retention/deletion, and backup/restore also remain outstanding. Only clean evidence may be retrievable, and retrieval must be an authorised audited API stream rather than a public URL.
+Keep complaint intake disabled. Do not upload real evidence or expose a file URL. The next implementation work must add role-restricted evidence listing and download with append-only access auditing. Any download handler must fully consume and verify the authenticated footer, plaintext size, and SHA-256 digest before sending evidence to a requester; a streaming reader can report truncation only when consumed to EOF. The frontend upload flow, production shared storage, retention/deletion, and backup/restore also remain outstanding. Only clean evidence may be retrievable, and retrieval must be an authorised audited API stream rather than a public URL.
