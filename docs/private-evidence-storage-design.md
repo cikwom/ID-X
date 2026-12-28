@@ -12,7 +12,7 @@ Implemented in backend/internal/evidence:
 - An authenticated stream footer that binds plaintext byte count, chunk count, and SHA-256 digest. Truncated, reordered, modified, wrong-key, and wrong-version streams fail authenticated decryption; a reader must be consumed to EOF to validate the footer.
 - Streaming size enforcement (maximum 100 MiB), non-empty file enforcement, signature-based media-type detection for JPEG, PNG, WebP, HEIC, MP4, WebM, and PDF, and SHA-256 integrity metadata.
 - Quarantine and clean storage must be separate stores. The processing pipeline scans the quarantined bytes, verifies size/hash/type again during promotion, and only promotes a clean result.
-- An infected result remains in quarantine with rejected status. A scanner error leaves the object pending in quarantine. Neither state is returned from the clean store.
+- The processing pipeline refuses plain filesystem stores and requires authenticated encrypted wrappers for both quarantine and clean storage. An infected result remains encrypted in quarantine with rejected status. A scanner error leaves the object encrypted and pending in quarantine. Neither state is returned from the clean store.
 - A ClamAV clamd INSTREAM adapter. An unavailable or indeterminate scanner result is an error; it can never be interpreted as clean.
 
 ## ClamAV operational boundary
