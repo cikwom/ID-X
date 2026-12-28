@@ -63,7 +63,7 @@ func main() {
 	}
 
 	root := http.NewServeMux()
-	root.Handle("/api/v1/admin/", adminauth.NewWithComplaintEncryptionKey(db, logger, cfg.ComplaintEncryptionKey))
+	root.Handle("/api/v1/admin/", adminauth.NewWithEvidenceProcessor(db, logger, cfg.ComplaintEncryptionKey, evidenceProcessor))
 	adminUI := adminui.New()
 	root.Handle("/admin", adminUI)
 	root.Handle("/admin.css", adminUI)
