@@ -111,9 +111,9 @@ func Load() (Config, error) {
 			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEYS must be a JSON object mapping 1 to 32 positive versions to base64 32-byte keys")
 		}
 		for versionText, encodedKey := range encodedKeys {
-			parsed, err := strconv.ParseUint(versionText, 10, 32)
+			parsed, err := strconv.ParseUint(versionText, 10, 31)
 			if err != nil || parsed == 0 {
-				return Config{}, fmt.Errorf("evidence keyring versions must be positive 32-bit integers")
+				return Config{}, fmt.Errorf("evidence keyring versions must be positive signed 32-bit integers")
 			}
 			key, err := base64.StdEncoding.DecodeString(encodedKey)
 			if err != nil || len(key) != 32 {
@@ -125,7 +125,7 @@ func Load() (Config, error) {
 			}
 			evidenceEncryptionKeys[version] = key
 		}
-		parsedActive, err := strconv.ParseUint(activeVersionValue, 10, 32)
+		parsedActive, err := strconv.ParseUint(activeVersionValue, 10, 31)
 		if err != nil || parsedActive == 0 {
 			return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_ACTIVE_KEY_VERSION must be a positive 32-bit integer")
 		}
@@ -159,7 +159,7 @@ func Load() (Config, error) {
 			evidenceEncryptionKey = decoded
 		}
 		if versionValue != "" {
-			parsed, err := strconv.ParseUint(versionValue, 10, 32)
+			parsed, err := strconv.ParseUint(versionValue, 10, 31)
 			if err != nil || parsed == 0 {
 				return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY_VERSION must be a positive 32-bit integer")
 			}
