@@ -35,28 +35,51 @@ gpsButton.addEventListener("click", () => {
   }
   gpsButton.disabled = true;
   gpsStatus.textContent = "Waiting for your permission and device location…";
-  navigator.geolocation.getCurrentPosition(position => {
-    capturedIncidentLocation = {
-      latitude: position.coords.latitude,
-      longitude: position.coords.longitude,
-      accuracy_m: position.coords.accuracy,
-      captured_at: new Date(position.timestamp || Date.now()).toISOString()
-    };
-    selectedLocationCaptureMethod = "device_gps";
-    form.elements.pinLatitude.value = position.coords.latitude;
-    form.elements.pinLongitude.value = position.coords.longitude;
-    updateLocationProvenance();
-    gpsStatus.textContent = `Location captured on this device (reported accuracy ±${Math.round(position.coords.accuracy)} m). It will be encrypted before storage if the server accepts the report.`;
-    gpsButton.disabled = false;
-  }, error => {
+  try {
+    navigator.geolocation.getCurrentPosition(position => {
+      const {latitude, longitude, accuracy} = position.coords;
+      if (!Number.isFinite(latitude) || latitude < -90 || latitude > 90 ||
+          !Number.isFinite(longitude) || longitude < -180 || longitude > 180 ||
+          !Number.isFinite(accuracy) || accuracy < 0) {
+        capturedIncidentLocation = null;
+        form.elements.pinLatitude.value = "";
+        form.elements.pinLongitude.value = "";
+        updateLocationProvenance();
+        gpsStatus.textContent = "Your device returned an invalid location reading. You can enter a landmark or coordinates manually.";
+        gpsButton.disabled = false;
+        return;
+      }
+      capturedIncidentLocation = {
+        latitude,
+        longitude,
+        accuracy_m: accuracy,
+        captured_at: new Date(position.timestamp || Date.now()).toISOString()
+      };
+      selectedLocationCaptureMethod = "device_gps";
+      form.elements.pinLatitude.value = latitude;
+      form.elements.pinLongitude.value = longitude;
+      updateLocationProvenance();
+      gpsStatus.textContent = `Location captured on this device (reported accuracy ±${Math.round(accuracy)} m). It will be encrypted before storage if the server accepts the report.`;
+      gpsButton.disabled = false;
+    }, error => {
+      capturedIncidentLocation = null;
+      form.elements.pinLatitude.value = "";
+      form.elements.pinLongitude.value = "";
+      updateLocationProvenance();
+      const reason = error.code === error.PERMISSION_DENIED ? "Location permission was denied." :
+        error.code === error.POSITION_UNAVAILABLE ? "Your device could not determine its location." :
+        "The location request timed out.";
+      gpsStatus.textContent = reason + " You can still describe the location manually.";
+      gpsButton.disabled = false;
+    }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
+  } catch {
     capturedIncidentLocation = null;
+    form.elements.pinLatitude.value = "";
+    form.elements.pinLongitude.value = "";
     updateLocationProvenance();
-    const reason = error.code === error.PERMISSION_DENIED ? "Location permission was denied." :
-      error.code === error.POSITION_UNAVAILABLE ? "Your device could not determine its location." :
-      "The location request timed out.";
-    gpsStatus.textContent = reason + " You can still describe the location manually.";
+    gpsStatus.textContent = "The browser could not start the location request. Check your browser settings or enter the incident location manually.";
     gpsButton.disabled = false;
-  }, {enableHighAccuracy:true, timeout:12000, maximumAge:0});
+  }
 });
 
 adjustLocationButton.addEventListener("click", () => {

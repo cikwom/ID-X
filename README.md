@@ -231,3 +231,70 @@ See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the system architecture, co
 ## Development and contribution
 
 Implementation decisions should be documented as the project evolves. Keep changes in focused feature branches, run relevant checks, open pull requests, and merge only after reviewing the diff and test results.
+
+
+## Camera and fake-report priority checkpoint — 2026-12-28
+
+**Priority lock:** Until the camera/incident-capture and fake-report/fair-review work below is complete, do not start unrelated Stage 3 work (including production storage operations, backup/restore, agency referrals, deployment, or launch work). Keep complaint intake and evidence uploads disabled by default. Do not use real complainant data or real evidence in development tests.
+
+### Camera and incident capture — live camera workflow added; real-device verification outstanding
+
+- [x] Add a user-initiated live camera session using the browser MediaDevices API, with a live preview and explicit photo capture.
+- [x] Add user-initiated video recording with MediaRecorder, a 60-second automatic stop, and a safe stop-and-keep action.
+- [x] Make closing the camera discard an in-progress recording; only the explicit stop-and-keep action saves it to local previews.
+- [x] Request camera/microphone access only after the user selects photo or video capture; retry video with camera-only access when microphone permission is denied.
+- [x] Explain insecure-context, unsupported-browser, permission-denied, missing-camera, and camera-in-use cases; retain the native device-capture fallback where live camera APIs are unavailable.
+- [x] Stop camera tracks on close and page navigation; keep captured media in the existing local preview until the accepted-case upload workflow runs.
+- [x] Stop capture and discard an active recording if a camera/microphone track ends unexpectedly (for example, permission revocation or device disconnection).
+- [x] Add unit tests for recording format selection and camera permission/device error messages.
+- [x] Harden optional GPS capture against synchronous browser errors and invalid coordinate readings; clear stale coordinate fields and retain manual-location fallback.
+- [ ] Verify the complete workflow on an actual laptop and phone browser, including permission allow/deny/revoke, photo capture, video start/stop, playback, upload and scan outcomes.
+- [ ] Add automated browser-level tests for camera stream lifecycle and UI interactions using mocked media devices and recorder APIs.
+
+The current implementation previously relied only on hidden file inputs with capture hints. That did not guarantee a live camera interface or video recording on laptop browsers. The live camera workflow now exists in code, but it is **not yet verified on physical devices**. Camera access requires a secure context (HTTPS or localhost) and browser/device support. If live camera access is unavailable, the interface falls back to the native capture/file picker. Video requests microphone access; if microphone permission is denied but camera permission remains available, the app retries as a silent video.
+
+Current implementation already includes user-initiated camera/photo/video/file selection, local previews, optional GPS capture after a user action, manual location provenance, device timezone, incident-time precision, and encrypted coordinate/provenance database foundations. The browser uploads selected files only after the complaint API confirms acceptance; evidence receipts are checked before the browser clears local files. Evidence then follows the configured quarantine, malware-scan, and clean/pending/rejected workflow. These are implementation claims, not proof that real laptop and phone camera experiences work.
+
+**Required work and acceptance criteria:**
+
+- [ ] Inspect the actual browser capture code, API upload path, evidence state transitions, and existing tests before changing implementation.
+- [ ] Verify camera access on supported laptop and phone browsers, including secure-context requirements and unavailable-device fallback.
+- [ ] Verify permission granted, denied, dismissed, revoked, and permission-prompt failure states; show clear recovery guidance without trapping the user.
+- [ ] Verify still-photo capture and video recording start/stop, supported formats, file-size/duration limits, and cancellation.
+- [ ] Verify previews, replacement/removal, orientation, playback, and that local media remains available when upload fails or returns an uncertain receipt.
+- [ ] Verify GPS permission granted/denied/unavailable, timeout, accuracy and timestamp handling, manual-location fallback, and that location is never silently captured.
+- [ ] Verify incident date/time precision and device timezone metadata, including unknown/approximate time.
+- [ ] Verify the complete gated workflow in automated tests: accepted complaint → evidence upload → quarantine → malware scan → clean/pending/rejected result → authorised audited retrieval. Use test fixtures and a test scanner/storage backend only.
+- [ ] Add regression tests for retries, duplicate submissions, interrupted uploads, malformed receipts, scanner outage/stale signatures, and browser navigation/reload.
+- [ ] Complete a user-operated laptop and phone verification checklist before marking real-device verification complete. Record browser/device, permission outcome, capture result, upload/scan result, and any defects; do not record private media or personal location in the report.
+
+**Camera completion rule:** do not mark this section complete based only on unit tests or code review. Automated checks and real-device verification must be reported separately. If physical-device access is unavailable to the development process, leave that item explicitly outstanding for the user to verify.
+
+### Fake-report prevention, duplicate review, and fair process
+
+Current foundations include private case references, PostgreSQL-backed rate limits using short-lived HMAC fingerprints rather than stored raw IP addresses, evidence integrity metadata, malware-scan states, role-restricted case/evidence access, and append-only audit events. These controls reduce some abuse but do not establish that a report is true or identify the real-world person behind every anonymous submission.
+
+**Required work and acceptance criteria:**
+
+- [ ] Design and implement idempotency for complaint creation and evidence upload so retries do not silently create duplicate cases or evidence objects.
+- [ ] Design privacy-preserving duplicate candidate detection using appropriately minimised incident attributes (for example, time window, location, agency, encounter category, and safely normalised text); do not automatically merge or reject reports.
+- [ ] Add a human review queue with clear reasons, confidence/limitations, reviewer assignment, and recorded decisions.
+- [ ] Distinguish suspected deliberate fabrication, likely duplicate submissions, spam/automation, incomplete reports, and honest but unsubstantiated allegations. Never treat the last category as proof of malicious intent.
+- [ ] Add proportionate abuse controls and escalation thresholds; avoid automated penalties, public accusations, or automatic case rejection based only on similarity or rate-limit signals.
+- [ ] Add fair-process safeguards: documented evidence basis, reviewer separation where appropriate, opportunity to correct/respond, appeal or reconsideration path, and auditable outcomes.
+- [ ] Restrict access to security metadata and reporter contact details; log privileged access and review it. No hidden identity lookup or routine agency access to reporter identity.
+- [ ] Document that HMAC rate-limit fingerprints can help correlate limited repeated activity but are not proof of a person's identity. Do not promise that anonymous reporters can always be tracked down.
+- [ ] Define any exceptional identity disclosure only after qualified Nigerian legal/privacy review: lawful basis, necessity, proportionality, independent authorisation, strict access control, and immutable audit trail.
+- [ ] Add tests for idempotency, duplicate false positives/negatives, abuse thresholds, role permissions, audit events, reviewer conflicts, appeals/corrections, and protection of honest reporters.
+
+### Work order — no unrelated work until both priorities are complete
+
+1. Audit the current camera/incident-capture implementation and tests; write a defect/coverage inventory.
+2. Fix camera capture, permissions, previews, GPS/manual fallback, metadata, and interrupted/uncertain upload handling.
+3. Add automated end-to-end coverage for the gated evidence upload and malware-scan lifecycle.
+4. Prepare and complete user-operated real-device verification on laptop and phone; record unresolved device/browser limitations.
+5. Design and implement idempotency and privacy-preserving duplicate candidate detection.
+6. Build human review, abuse triage, correction/appeal, and auditable fair-process workflows.
+7. Run the full relevant Go, PostgreSQL integration, JavaScript, and browser test suites; fix failures before merging each focused PR.
+
+**Release guardrail:** public complaint intake and evidence uploads remain disabled. No production deployment, real complaint, real evidence, or paid infrastructure is authorised by this checkpoint. Do not proceed to the next roadmap area until both priority workstreams pass their stated acceptance criteria and their status is documented here.

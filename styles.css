@@ -104,3 +104,13 @@
 .evidence-preview-item button{padding:6px 9px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--green);font-size:11px;font-weight:700;cursor:pointer}
 .evidence-capture [hidden]{display:none!important}
 @media(prefers-color-scheme:dark){.evidence-capture,.evidence-preview-item{background:#14251b;border-color:#31483a}.evidence-label{color:#a7d4b4}.evidence-preview-item p{color:#e5eee7}}
+
+
+/* User-initiated live camera capture */
+.evidence-camera{display:grid;gap:10px;padding:12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
+.evidence-camera[hidden]{display:none!important}
+.evidence-camera video{display:block;width:100%;max-height:360px;min-height:180px;object-fit:contain;background:#101810;border-radius:8px}
+.evidence-camera p{margin:0;color:var(--muted);font-size:12px;line-height:1.6}
+.evidence-camera .evidence-actions{align-items:center}
+
+.evidence-preview-unavailable{display:block;margin-top:8px;color:var(--muted);font-size:11px;line-height:1.5}

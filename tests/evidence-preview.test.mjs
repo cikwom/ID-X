@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {evidenceKind, validateEvidenceFiles, uploadEvidenceFiles, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES} from "../evidence-preview.mjs";
+import {evidenceKind, validateEvidenceFiles, uploadEvidenceFiles, MAX_EVIDENCE_BYTES, MAX_EVIDENCE_FILES, MAX_VIDEO_DURATION_MS} from "../evidence-preview.mjs";
 
 const file = (name, type, size = 1024, lastModified = 1) => ({name, type, size, lastModified});
 
@@ -124,4 +124,26 @@ test("accepts a complete rejected receipt without treating it as clean", async (
   );
   assert.equal(results[0].stored, true);
   assert.equal(results[0].scanStatus, "rejected");
+});
+
+
+test("selects a browser-supported recording format", async () => {
+  const recorder = {isTypeSupported: type => type === "video/webm"};
+  const {selectRecordingMimeType} = await import("../evidence-preview.mjs");
+  assert.equal(selectRecordingMimeType(recorder), "video/webm");
+  assert.equal(selectRecordingMimeType({isTypeSupported: () => false}), "");
+  assert.equal(selectRecordingMimeType(null), "");
+});
+
+test("explains camera permission and device errors without exposing internals", async () => {
+  const {cameraErrorMessage} = await import("../evidence-preview.mjs");
+  assert.match(cameraErrorMessage({name:"NotAllowedError"}), /permission was denied or blocked/i);
+  assert.match(cameraErrorMessage({name:"NotFoundError"}), /No compatible camera/i);
+  assert.match(cameraErrorMessage({name:"NotReadableError"}), /already in use/i);
+  assert.match(cameraErrorMessage({name:"UnknownError"}), /could not be started/i);
+});
+
+
+test("caps in-browser video recording at one minute", () => {
+  assert.equal(MAX_VIDEO_DURATION_MS, 60_000);
 });

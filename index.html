@@ -157,12 +157,22 @@
             <div class="full witness-details-field"><label>Witness details (optional) <textarea name="witnessDetails" rows="3" maxlength="500" placeholder="Only include witness information if they have agreed to be identified. Do not include their private contact details."></textarea></label><label class="consent witness-consent"><input type="checkbox" name="witnessConsent"><span>I confirm that any witness details above are shared with the witness’s consent.</span></label></div>
             <div class="full evidence-capture">
               <span class="evidence-label">Evidence (optional)</span>
-              <p class="input-help">You may take a photo, record a short video, or choose an existing file. Files remain on this device until your report is accepted. After acceptance, selected files are sent to private storage for malware scanning; they are never publicly accessible. Do not risk your safety to capture or upload evidence.</p>
+              <p class="input-help">You may open your device camera to take a photo or record a video, or choose an existing file. Camera and microphone access are requested only after you choose a capture action. Video may include microphone audio; if microphone access is denied, ID-X tries silent video. Recordings stop automatically after 60 seconds. Files remain on this device until your report is accepted. Use “Stop and keep video” to save a recording; closing the camera cancels and discards an active recording. After acceptance, selected files are sent to private storage for malware scanning; they are never publicly accessible. Do not risk your safety to capture or upload evidence.</p>
               <div class="evidence-actions">
-                <button class="button button-outline" id="capture-evidence-photo" type="button">Take a photo</button>
-                <button class="button button-outline" id="capture-evidence-video" type="button">Record a video</button>
-                <button class="button button-outline" id="choose-evidence-files" type="button">Choose files</button>
+                <button class="button button-outline" id="capture-evidence-photo" type="button">Open camera for photo</button>
+                <button class="button button-outline" id="capture-evidence-video" type="button">Open camera for video</button>
+                <button class="button button-outline" id="choose-evidence-files" type="button">Choose existing files</button>
               </div>
+              <section class="evidence-camera" id="evidence-camera-panel" aria-label="Camera capture" hidden>
+                <video id="evidence-camera-live" autoplay muted playsinline aria-label="Live camera preview"></video>
+                <p id="evidence-camera-status" role="status" aria-live="polite">Camera is off until you choose a capture action.</p>
+                <div class="evidence-actions">
+                  <button class="button" id="evidence-camera-take-photo" type="button" hidden>Capture photo</button>
+                  <button class="button" id="evidence-camera-start-video" type="button" hidden>Start video recording</button>
+                  <button class="button button-outline" id="evidence-camera-stop-video" type="button" hidden>Stop and keep video</button>
+                  <button class="button button-outline" id="evidence-camera-close" type="button">Close camera</button>
+                </div>
+              </section>
               <input class="evidence-file-input" id="evidence-photo-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,.jpg,.jpeg,.png,.webp,.heic" capture="environment" hidden>
               <input class="evidence-file-input" id="evidence-video-input" type="file" accept="video/mp4,video/webm,.mp4,.webm" capture="environment" hidden>
               <input class="evidence-file-input" id="evidence-picker-input" type="file" accept="image/jpeg,image/png,image/webp,image/heic,video/mp4,video/webm,application/pdf,.jpg,.jpeg,.png,.webp,.heic,.mp4,.webm,.pdf" multiple hidden>
@@ -186,7 +196,7 @@
               <label>Preferred contact method<select name="preferredContact"><option value="">Choose email or phone</option><option value="email">Email</option><option value="phone">Phone</option></select></label>
             </div>
           </div>
-          <details class="privacy-explainer"><summary>How privacy and follow-up work</summary><p>Anonymous reports do not ask for contact details, but no online service can promise absolute untraceability. ID-X does not add a hidden identity lookup. Confidential contact details are encrypted separately and access is audited. ID-X does not currently refer reports to agencies or accept evidence uploads.</p><p>Your case reference is private. Anyone with it may be able to view the limited case status, so keep it safe and do not post it publicly.</p></details>
+          <details class="privacy-explainer"><summary>How privacy and follow-up work</summary><p>Anonymous reports do not ask for contact details, but no online service can promise absolute untraceability. ID-X does not add a hidden identity lookup. Confidential contact details are encrypted separately and access is audited. ID-X does not currently refer reports to agencies. Evidence upload remains disabled unless the server is explicitly configured for it.</p><p>Your case reference is private. Anyone with it may be able to view the limited case status, so keep it safe and do not post it publicly.</p></details>
           <label class="consent"><input type="checkbox" name="acknowledge" required><span>I understand that ID-X is not an emergency service, an allegation is not proof of guilt, anonymous reporting is not absolutely untraceable, and I should not risk my safety to gather evidence.</span></label>
         </fieldset>
 

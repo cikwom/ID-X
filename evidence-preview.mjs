@@ -1,3 +1,32 @@
+export const MAX_VIDEO_DURATION_MS = 60_000;
+
+export function selectRecordingMimeType(MediaRecorderImpl = globalThis.MediaRecorder) {
+  if (!MediaRecorderImpl || typeof MediaRecorderImpl.isTypeSupported !== "function") return "";
+  return [
+    "video/webm;codecs=vp9,opus",
+    "video/webm;codecs=vp8,opus",
+    "video/webm",
+    "video/mp4"
+  ].find(type => MediaRecorderImpl.isTypeSupported(type)) || "";
+}
+
+export function cameraErrorMessage(error) {
+  const name = String(error?.name || "");
+  if (name === "NotAllowedError" || name === "PermissionDeniedError" || name === "SecurityError") {
+    return "Camera or microphone permission was denied or blocked. Allow access in your browser settings, then try again. You can also choose an existing file.";
+  }
+  if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+    return "No compatible camera was found. Connect or enable a camera, or choose an existing file.";
+  }
+  if (name === "NotReadableError" || name === "TrackStartError") {
+    return "The camera is already in use or could not start. Close other apps using it, then try again.";
+  }
+  if (name === "OverconstrainedError" || name === "ConstraintNotSatisfiedError") {
+    return "This camera cannot meet the requested settings. Try another camera or choose an existing file.";
+  }
+  return "The camera could not be started. Check browser permissions and device availability, or choose an existing file.";
+}
+
 export const MAX_EVIDENCE_FILES = 5;
 export const MAX_EVIDENCE_BYTES = 100 * 1024 * 1024;
 
@@ -99,7 +128,15 @@ if (typeof document !== "undefined") {
   const photoButton = document.querySelector("#capture-evidence-photo");
   const videoButton = document.querySelector("#capture-evidence-video");
   const pickerButton = document.querySelector("#choose-evidence-files");
-  if (form && photoInput && videoInput && pickerInput && status && previewList && photoButton && videoButton && pickerButton) {
+  const cameraPanel = document.querySelector("#evidence-camera-panel");
+  const cameraVideo = document.querySelector("#evidence-camera-live");
+  const cameraStatus = document.querySelector("#evidence-camera-status");
+  const takePhotoButton = document.querySelector("#evidence-camera-take-photo");
+  const startVideoButton = document.querySelector("#evidence-camera-start-video");
+  const stopVideoButton = document.querySelector("#evidence-camera-stop-video");
+  const closeCameraButton = document.querySelector("#evidence-camera-close");
+  if (form && photoInput && videoInput && pickerInput && status && previewList && photoButton && videoButton && pickerButton &&
+      cameraPanel && cameraVideo && cameraStatus && takePhotoButton && startVideoButton && stopVideoButton && closeCameraButton) {
     let selectedFiles = [];
     let previewUrls = [];
 
@@ -127,6 +164,12 @@ if (typeof document !== "undefined") {
           const media = document.createElement(kind === "image" ? "img" : "video");
           media.src = url;
           media.alt = kind === "image" ? "Local preview of " + file.name : "";
+          media.addEventListener("error", () => {
+            const note = document.createElement("small");
+            note.className = "evidence-preview-unavailable";
+            note.textContent = "This browser cannot preview this format. The original file remains selected locally.";
+            card.append(note);
+          }, {once:true});
           if (kind === "video") {
             media.controls = true;
             media.playsInline = true;
@@ -164,8 +207,227 @@ if (typeof document !== "undefined") {
       status.textContent = result.message + " Nothing has been uploaded, attached to the report, or saved by ID-X.";
     }
 
-    photoButton.addEventListener("click", () => photoInput.click());
-    videoButton.addEventListener("click", () => videoInput.click());
+    function addCapturedFile(file) {
+      const result = validateEvidenceFiles([file], selectedFiles);
+      if (!result.valid) {
+        cameraStatus.textContent = result.message;
+        return false;
+      }
+      selectedFiles = result.files;
+      renderPreviews();
+      status.textContent = result.message + " Captured media remains local until a report is accepted.";
+      cameraStatus.textContent = file.name + " was added to the local preview.";
+      return true;
+    }
+
+    let cameraStream = null;
+    let mediaRecorder = null;
+    let recordingChunks = [];
+    let recordingTimer = null;
+    let videoHasNoAudio = false;
+    let cameraRequestId = 0;
+    let discardCurrentRecording = false;
+
+    function stopCameraTracks() {
+      if (cameraStream) {
+        for (const track of cameraStream.getTracks()) track.stop();
+        cameraStream = null;
+      }
+      cameraVideo.srcObject = null;
+    }
+
+    function handleCameraTrackEnded() {
+      cameraRequestId += 1;
+      if (!cameraStream) return;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        discardCurrentRecording = true;
+        cameraStatus.textContent = "Camera or microphone access ended, or the device disconnected. The active recording is being discarded.";
+        mediaRecorder.stop();
+        return;
+      }
+      stopCameraTracks();
+      cameraPanel.hidden = true;
+      takePhotoButton.hidden = true;
+      startVideoButton.hidden = true;
+      stopVideoButton.hidden = true;
+      photoButton.disabled = false;
+      videoButton.disabled = false;
+      status.textContent = "Camera or microphone access ended, or the device disconnected. No capture was saved. Reconnect the device or choose an existing file.";
+    }
+
+    function closeCamera() {
+      cameraRequestId += 1;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") {
+        discardCurrentRecording = true;
+        mediaRecorder.stop();
+        return;
+      }
+      if (recordingTimer) clearTimeout(recordingTimer);
+      recordingTimer = null;
+      stopCameraTracks();
+      cameraPanel.hidden = true;
+      takePhotoButton.hidden = true;
+      startVideoButton.hidden = true;
+      stopVideoButton.hidden = true;
+      photoButton.disabled = false;
+      videoButton.disabled = false;
+    }
+
+    async function openCamera(mode) {
+      const requestId = ++cameraRequestId;
+      photoButton.disabled = true;
+      videoButton.disabled = true;
+      cameraPanel.hidden = false;
+      cameraStatus.textContent = "Requesting camera permission. Your camera is not accessed until this action.";
+      takePhotoButton.hidden = mode !== "photo";
+      startVideoButton.hidden = mode !== "video";
+      stopVideoButton.hidden = true;
+      if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+        photoButton.disabled = false;
+        videoButton.disabled = false;
+        cameraPanel.hidden = true;
+        status.textContent = "Live camera access requires HTTPS (or localhost) and a browser that supports camera access. Opening the device capture/file picker instead.";
+        (mode === "photo" ? photoInput : videoInput).click();
+        return;
+      }
+      stopCameraTracks();
+      try {
+        const constraints = {video:{facingMode:{ideal:"environment"}}, audio:mode === "video"};
+        try {
+          const stream = await navigator.mediaDevices.getUserMedia(constraints);
+          if (requestId !== cameraRequestId) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          cameraStream = stream;
+          for (const track of cameraStream.getTracks()) {
+            track.addEventListener("ended", handleCameraTrackEnded, {once:true});
+          }
+          videoHasNoAudio = false;
+        } catch (error) {
+          if (mode !== "video" || !["NotAllowedError", "PermissionDeniedError"].includes(error?.name)) throw error;
+          cameraStatus.textContent = "Microphone access was not granted. Trying camera-only video recording…";
+          const stream = await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:"environment"}},audio:false});
+          if (requestId !== cameraRequestId) {
+            for (const track of stream.getTracks()) track.stop();
+            return;
+          }
+          cameraStream = stream;
+          for (const track of cameraStream.getTracks()) {
+            track.addEventListener("ended", handleCameraTrackEnded, {once:true});
+          }
+          videoHasNoAudio = true;
+        }
+        cameraVideo.srcObject = cameraStream;
+        await cameraVideo.play();
+        if (requestId !== cameraRequestId) {
+          stopCameraTracks();
+          return;
+        }
+        cameraStatus.textContent = mode === "photo"
+          ? "Camera is ready. Check the preview and capture only when safe."
+          : videoHasNoAudio
+            ? "Camera is ready. Microphone access was not granted; this recording will have no audio."
+            : "Camera and microphone are ready. Recording starts only when you press Start video recording.";
+      } catch (error) {
+        if (requestId !== cameraRequestId) return;
+        stopCameraTracks();
+        cameraStatus.textContent = cameraErrorMessage(error);
+        takePhotoButton.hidden = true;
+        startVideoButton.hidden = true;
+        photoButton.disabled = false;
+        videoButton.disabled = false;
+      }
+    }
+
+    async function capturePhoto() {
+      if (!cameraStream || !cameraVideo.videoWidth || !cameraVideo.videoHeight) {
+        cameraStatus.textContent = "The camera preview is not ready yet. Wait a moment and try again.";
+        return;
+      }
+      const canvas = document.createElement("canvas");
+      canvas.width = cameraVideo.videoWidth;
+      canvas.height = cameraVideo.videoHeight;
+      const context = canvas.getContext("2d");
+      if (!context) {
+        cameraStatus.textContent = "Photo capture is unavailable in this browser. Choose an existing file instead.";
+        return;
+      }
+      context.drawImage(cameraVideo, 0, 0, canvas.width, canvas.height);
+      const blob = await new Promise(resolve => canvas.toBlob(resolve, "image/jpeg", 0.9));
+      if (!blob || !blob.size) {
+        cameraStatus.textContent = "The photo could not be created. Please try again or choose an existing file.";
+        return;
+      }
+      const now = Date.now();
+      addCapturedFile(new File([blob], "id-x-photo-" + now + ".jpg", {type:"image/jpeg",lastModified:now}));
+    }
+
+    function startVideoRecording() {
+      if (!cameraStream || typeof MediaRecorder === "undefined") {
+        cameraStatus.textContent = "Video recording is not supported by this browser. Choose an existing video file instead.";
+        status.textContent = cameraStatus.textContent;
+        closeCamera();
+        return;
+      }
+      try {
+        const mimeType = selectRecordingMimeType();
+        mediaRecorder = new MediaRecorder(cameraStream, mimeType ? {mimeType} : undefined);
+        recordingChunks = [];
+        discardCurrentRecording = false;
+        mediaRecorder.addEventListener("dataavailable", event => {
+          if (event.data && event.data.size) recordingChunks.push(event.data);
+        });
+        mediaRecorder.addEventListener("error", () => {
+          cameraStatus.textContent = "Video recording failed. The partial recording was not added; please try again.";
+          status.textContent = cameraStatus.textContent;
+          recordingChunks = [];
+          closeCamera();
+        }, {once:true});
+        mediaRecorder.addEventListener("stop", () => {
+          if (recordingTimer) clearTimeout(recordingTimer);
+          recordingTimer = null;
+          const type = (mediaRecorder.mimeType || mimeType || "video/webm").split(";")[0];
+          const extension = type.includes("mp4") ? "mp4" : "webm";
+          const blob = new Blob(recordingChunks, {type});
+          const shouldKeepRecording = !discardCurrentRecording;
+          discardCurrentRecording = false;
+          recordingChunks = [];
+          mediaRecorder = null;
+          stopCameraTracks();
+          cameraPanel.hidden = true;
+          photoButton.disabled = false;
+          videoButton.disabled = false;
+          stopVideoButton.hidden = true;
+          if (shouldKeepRecording && blob.size) {
+            const now = Date.now();
+            addCapturedFile(new File([blob], "id-x-video-" + now + "." + extension, {type,lastModified:now}));
+          } else if (shouldKeepRecording) cameraStatus.textContent = "No video data was captured. Please try again.";
+          else cameraStatus.textContent = "Recording cancelled and discarded. Nothing was added to your evidence.";
+        }, {once:true});
+        mediaRecorder.start(1000);
+        takePhotoButton.hidden = true;
+        startVideoButton.hidden = true;
+        stopVideoButton.hidden = false;
+        cameraStatus.textContent = "Recording. Keep yourself safe; recording stops automatically after 60 seconds.";
+        recordingTimer = setTimeout(() => {
+          if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+        }, MAX_VIDEO_DURATION_MS);
+      } catch {
+        cameraStatus.textContent = "This browser could not start video recording. Choose an existing video file instead.";
+        status.textContent = cameraStatus.textContent;
+        closeCamera();
+      }
+    }
+
+    photoButton.addEventListener("click", () => openCamera("photo"));
+    videoButton.addEventListener("click", () => openCamera("video"));
+    takePhotoButton.addEventListener("click", capturePhoto);
+    startVideoButton.addEventListener("click", startVideoRecording);
+    stopVideoButton.addEventListener("click", () => {
+      if (mediaRecorder && mediaRecorder.state === "recording") mediaRecorder.stop();
+    });
+    closeCameraButton.addEventListener("click", closeCamera);
     pickerButton.addEventListener("click", () => pickerInput.click());
     for (const input of [photoInput, videoInput, pickerInput]) {
       input.addEventListener("change", () => addFiles(input));
@@ -194,7 +456,10 @@ if (typeof document !== "undefined") {
       if (preserveNextReset) { preserveNextReset = false; return; }
       clearPreviews();
     }));
-    window.addEventListener("beforeunload", () => {
+    window.addEventListener("pagehide", () => {
+      discardCurrentRecording = true;
+      if (mediaRecorder && mediaRecorder.state !== "inactive") mediaRecorder.stop();
+      stopCameraTracks();
       for (const url of previewUrls) URL.revokeObjectURL(url);
     });
   }
