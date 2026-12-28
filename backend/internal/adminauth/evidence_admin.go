@@ -177,7 +177,7 @@ func (s *Server) downloadComplaintEvidence(w http.ResponseWriter, r *http.Reques
 		deny("scan_not_clean", http.StatusConflict, "evidence_not_downloadable")
 		return
 	}
-	if keyVersion <= 0 || keyVersion > int64(^uint32(0)) || !s.evidenceProcessor.HasKeyVersion(uint32(keyVersion)) {
+	if keyVersion <= 0 || keyVersion > int64(1<<31-1) || !s.evidenceProcessor.HasKeyVersion(uint32(keyVersion)) {
 		deny("encryption_key_version_unavailable", http.StatusServiceUnavailable, "evidence_retrieval_unavailable")
 		return
 	}
