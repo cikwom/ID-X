@@ -210,10 +210,10 @@ The anonymous path does not request contact details and does not create a confid
 
 ## Next implementation sequence
 
-1. Add role-restricted evidence listing and download, with per-file access auditing and full integrity verification before bytes are sent.
-2. Add role-restricted evidence listing and download with append-only access auditing; verify the full authenticated stream before returning any bytes.
-3. Connect the browser's local previews to the upload endpoint and show clean, pending, and rejected states safely.
-4. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage and production-ready shared storage.
+1. Add role-restricted evidence listing and download, with per-file access auditing and full authenticated-stream integrity verification before bytes are sent.
+2. Connect the browser's local previews to the upload endpoint and show clean, pending, and rejected states safely.
+3. Provision and validate production-ready shared private storage without public URLs or unapproved paid services.
+4. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage.
 5. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
 6. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
 7. Complete qualified Nigerian privacy/legal review, administrator MFA/session safeguards, independent security review, and incident-response readiness before any live use.
