@@ -177,8 +177,7 @@ func (s *Server) downloadComplaintEvidence(w http.ResponseWriter, r *http.Reques
 		deny("scan_not_clean", http.StatusConflict, "evidence_not_downloadable")
 		return
 	}
-	version, versionOK := s.evidenceProcessor.KeyVersion()
-	if !versionOK || int64(version) != keyVersion {
+	if keyVersion <= 0 || keyVersion > int64(^uint32(0)) || !s.evidenceProcessor.HasKeyVersion(uint32(keyVersion)) {
 		deny("encryption_key_version_unavailable", http.StatusServiceUnavailable, "evidence_retrieval_unavailable")
 		return
 	}
@@ -190,7 +189,7 @@ func (s *Server) downloadComplaintEvidence(w http.ResponseWriter, r *http.Reques
 	expected.Size = byteSize
 	expected.MediaType = mediaType
 	copy(expected.SHA256[:], digest)
-	verifiedFile, verifyErr := evidence.OpenVerifiedTempFile(r.Context(), s.evidenceProcessor.Clean, objectKey, expected)
+	verifiedFile, verifyErr := evidence.OpenVerifiedTempFile(r.Context(), s.evidenceProcessor.Clean, objectKey, uint32(keyVersion), expected)
 	if verifyErr != nil {
 		s.logger.Error("complaint evidence integrity verification failed", "evidence_id", evidenceID, "error", verifyErr)
 		deny("integrity_verification_failed", http.StatusServiceUnavailable, "evidence_integrity_check_failed")
