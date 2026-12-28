@@ -184,7 +184,7 @@ func encryptEvidence(ctx context.Context, destination io.Writer, objectKey strin
 		}
 	}
 	if info.Size == 0 {
-		return info, errors.New("evidence file is empty")
+		return info, ErrEmptyEvidence
 	}
 	info.MediaType = DetectMediaType(prefix)
 	if info.MediaType == "" {
