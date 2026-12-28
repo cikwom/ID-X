@@ -35,15 +35,35 @@ func main() {
 
 	var evidenceProcessor *evidence.Processor
 	if cfg.EvidenceStorageEnabled {
-		quarantineRaw, storageErr := evidence.NewFileStore(cfg.EvidenceQuarantineRoot)
-		if storageErr != nil {
-			logger.Error("evidence quarantine storage configuration failed", "error", storageErr)
-			os.Exit(1)
-		}
-		cleanRaw, storageErr := evidence.NewFileStore(cfg.EvidenceCleanRoot)
-		if storageErr != nil {
-			logger.Error("evidence clean storage configuration failed", "error", storageErr)
-			os.Exit(1)
+		var quarantineRaw, cleanRaw evidence.RawObjectStore
+		switch cfg.EvidenceStorageBackend {
+		case "s3":
+			storageContext, cancelStorageContext := context.WithTimeout(context.Background(), 10*time.Second)
+			defer cancelStorageContext()
+			var storageErr error
+			quarantineRaw, storageErr = evidence.NewS3RawStore(storageContext, cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3QuarantineBucket, "quarantine", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
+			if storageErr != nil {
+				logger.Error("evidence quarantine S3 configuration failed", "error", storageErr)
+				os.Exit(1)
+			}
+			cleanRaw, storageErr = evidence.NewS3RawStore(storageContext, cfg.EvidenceS3Endpoint, cfg.EvidenceS3Region, cfg.EvidenceS3CleanBucket, "clean", cfg.EvidenceS3AccessKey, cfg.EvidenceS3SecretKey)
+			if storageErr != nil {
+				logger.Error("evidence clean S3 configuration failed", "error", storageErr)
+				os.Exit(1)
+			}
+		default:
+			quarantineStore, storageErr := evidence.NewFileStore(cfg.EvidenceQuarantineRoot)
+			if storageErr != nil {
+				logger.Error("evidence quarantine storage configuration failed", "error", storageErr)
+				os.Exit(1)
+			}
+			cleanStore, storageErr := evidence.NewFileStore(cfg.EvidenceCleanRoot)
+			if storageErr != nil {
+				logger.Error("evidence clean storage configuration failed", "error", storageErr)
+				os.Exit(1)
+			}
+			quarantineRaw = quarantineStore
+			cleanRaw = cleanStore
 		}
 		quarantine, storageErr := evidence.NewEncryptedStore(quarantineRaw, cfg.EvidenceEncryptionKey, cfg.EvidenceEncryptionKeyVersion)
 		if storageErr != nil {
