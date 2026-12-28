@@ -1,6 +1,7 @@
 package evidence
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
@@ -117,7 +118,7 @@ func (p Processor) encryptedStores() (*EncryptedStore, *EncryptedStore, bool) {
 
 func (p Processor) KeyVersion() (uint32, bool) {
 	quarantine, clean, ok := p.encryptedStores()
-	if !ok || quarantine.version == 0 || quarantine.version != clean.version {
+	if !ok || quarantine.version == 0 || quarantine.version != clean.version || !p.HasKeyVersion(quarantine.version) {
 		return 0, false
 	}
 	return quarantine.version, true
@@ -125,7 +126,10 @@ func (p Processor) KeyVersion() (uint32, bool) {
 
 func (p Processor) HasKeyVersion(version uint32) bool {
 	quarantine, clean, ok := p.encryptedStores()
-	return ok && quarantine.HasKeyVersion(version) && clean.HasKeyVersion(version)
+	if !ok || !quarantine.HasKeyVersion(version) || !clean.HasKeyVersion(version) {
+		return false
+	}
+	return bytes.Equal(quarantine.keys[version], clean.keys[version])
 }
 
 func (p Processor) KeyVersions() []uint32 {
@@ -133,7 +137,9 @@ func (p Processor) KeyVersions() []uint32 {
 	if !ok { return nil }
 	versions := make([]uint32, 0)
 	for _, version := range quarantine.KeyVersions() {
-		if clean.HasKeyVersion(version) { versions = append(versions, version) }
+		if clean.HasKeyVersion(version) && bytes.Equal(quarantine.keys[version], clean.keys[version]) {
+			versions = append(versions, version)
+		}
 	}
 	return versions
 }
