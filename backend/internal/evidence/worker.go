@@ -16,6 +16,8 @@ type PendingScanWorker struct {
 	Logger    *slog.Logger
 	Interval  time.Duration
 	BatchSize int
+	RetryBaseDelay time.Duration
+	MaxRetryDelay time.Duration
 }
 
 type pendingEvidenceRecord struct {
@@ -26,6 +28,7 @@ type pendingEvidenceRecord struct {
 	MediaType   string
 	Size        int64
 	KeyVersion  int32
+	ScanAttempts int32
 }
 
 func (w *PendingScanWorker) Run(ctx context.Context) {
@@ -85,14 +88,14 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 		}
 		var record pendingEvidenceRecord
 		err = tx.QueryRowContext(ctx, `SELECT id::text, complaint_id::text, storage_object_key, sha256_digest,
-			       media_type, byte_size, encryption_key_version
+			       media_type, byte_size, encryption_key_version, scan_attempt_count
 			FROM complaint_evidence_objects
-			WHERE scan_status = 'pending' AND encryption_key_version = $1
-			ORDER BY created_at
+			WHERE scan_status = 'pending' AND encryption_key_version = $1 AND next_scan_at <= now()
+			ORDER BY next_scan_at, created_at
 			LIMIT 1
 			FOR UPDATE SKIP LOCKED`, int64(keyVersion)).Scan(
 			&record.ID, &record.ComplaintID, &record.ObjectKey, &record.Digest,
-			&record.MediaType, &record.Size, &record.KeyVersion,
+			&record.MediaType, &record.Size, &record.KeyVersion, &record.ScanAttempts,
 		)
 		if errors.Is(err, sql.ErrNoRows) {
 			_ = tx.Rollback()
@@ -113,23 +116,48 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 		copy(expected.SHA256[:], record.Digest)
 
 		status, scanErr := w.Processor.RescanPending(ctx, record.ObjectKey, expected)
-		if scanErr != nil {
+		if errors.Is(scanErr, context.Canceled) || (errors.Is(scanErr, context.DeadlineExceeded) && ctx.Err() != nil) {
 			_ = tx.Rollback()
-			logger.Warn("pending evidence remains quarantined after retry", "evidence_id", record.ID, "error", scanErr)
-			break
+			return processed, ctx.Err()
 		}
-		if status == ScanPending {
-			_ = tx.Rollback()
-			break
+		if scanErr != nil || status == ScanPending {
+			if scanErr == nil {
+				scanErr = errors.New("pending evidence scan did not reach a terminal result")
+			}
+			delay := w.retryDelay(record.ScanAttempts + 1)
+			updated, updateErr := tx.ExecContext(ctx, `UPDATE complaint_evidence_objects
+				SET scan_attempt_count = scan_attempt_count + 1,
+				    last_scan_attempt_at = now(),
+				    next_scan_at = now() + ($2 * interval '1 millisecond'),
+				    last_scan_error_code = 'retry_failed'
+				WHERE id = $1::uuid AND scan_status = 'pending'`,
+				record.ID, delay.Milliseconds())
+			if updateErr != nil {
+				_ = tx.Rollback()
+				return processed, fmt.Errorf("schedule pending evidence retry: %w", updateErr)
+			}
+			rowsAffected, rowsErr := updated.RowsAffected()
+			if rowsErr != nil || rowsAffected != 1 {
+				_ = tx.Rollback()
+				if rowsErr != nil {
+					return processed, fmt.Errorf("verify pending evidence retry schedule: %w", rowsErr)
+				}
+				return processed, errors.New("pending evidence retry schedule affected an unexpected number of rows")
+			}
+			if err := tx.Commit(); err != nil {
+				return processed, fmt.Errorf("commit pending evidence retry schedule: %w", err)
+			}
+			processed++
+			logger.Warn("pending evidence remains quarantined; retry scheduled", "evidence_id", record.ID, "attempt", record.ScanAttempts+1, "retry_after", delay, "error", scanErr)
+			continue
 		}
 		updated, err := tx.ExecContext(ctx, `UPDATE complaint_evidence_objects
-			SET scan_status = $2, scanned_at = now()
+			SET scan_status = $2, scanned_at = now(),
+			    scan_attempt_count = scan_attempt_count + 1,
+			    last_scan_attempt_at = now(), next_scan_at = now(),
+			    last_scan_error_code = NULL
 			WHERE id = $1::uuid AND scan_status = 'pending'`,
 			record.ID, string(status))
-		if err != nil {
-			_ = tx.Rollback()
-			return processed, fmt.Errorf("record retried evidence scan status: %w", err)
-		}
 		rowsAffected, err := updated.RowsAffected()
 		if err != nil || rowsAffected != 1 {
 			_ = tx.Rollback()
@@ -144,6 +172,7 @@ func (w *PendingScanWorker) ProcessBatch(ctx context.Context) (int, error) {
 			"media_type": record.MediaType,
 			"byte_size": record.Size,
 			"key_version": keyVersion,
+			"scan_attempt": record.ScanAttempts + 1,
 		})
 		if _, err := tx.ExecContext(ctx, `INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
 			VALUES ($1::uuid, 'system', 'evidence_scan_completed', 'success', $2::jsonb)`,
@@ -164,4 +193,17 @@ func (w *PendingScanWorker) logger() *slog.Logger {
 		return w.Logger
 	}
 	return slog.Default()
+}
+
+func (w *PendingScanWorker) retryDelay(attempt int32) time.Duration {
+	base := w.RetryBaseDelay
+	if base <= 0 { base = 30 * time.Second }
+	maximum := w.MaxRetryDelay
+	if maximum <= 0 { maximum = time.Hour }
+	exponent := attempt - 1
+	if exponent < 0 { exponent = 0 }
+	if exponent > 10 { exponent = 10 }
+	delay := base * time.Duration(1<<exponent)
+	if delay > maximum { return maximum }
+	return delay
 }
