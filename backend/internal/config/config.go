@@ -116,10 +116,11 @@ func Load() (Config, error) {
 	var evidenceQuarantineRoot, evidenceCleanRoot, evidenceClamAVAddress string
 	evidenceScannerTimeout := 30 * time.Second
 	if evidenceStorageEnabled {
-		evidenceQuarantineRoot, err = requiredAbsolutePath("ID_X_EVIDENCE_QUARANTINE_ROOT")
-		if err != nil { return Config{}, err }
-		evidenceCleanRoot, err = requiredAbsolutePath("ID_X_EVIDENCE_CLEAN_ROOT")
-		if err != nil { return Config{}, err }
+		var pathErr error
+		evidenceQuarantineRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_QUARANTINE_ROOT")
+		if pathErr != nil { return Config{}, pathErr }
+		evidenceCleanRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_CLEAN_ROOT")
+		if pathErr != nil { return Config{}, pathErr }
 		if pathsOverlap(evidenceQuarantineRoot, evidenceCleanRoot) {
 			return Config{}, fmt.Errorf("evidence quarantine and clean storage roots must be separate, non-overlapping directories")
 		}
