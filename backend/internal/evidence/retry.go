@@ -9,6 +9,7 @@ import (
 	"io"
 	"log/slog"
 	"os"
+	"strings"
 	"time"
 )
 
@@ -17,6 +18,7 @@ type pendingEvidence struct {
 	ObjectKey string
 	Info      ObjectInfo
 	Attempts  int
+	KeyVersion uint32
 }
 
 func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo, expectedKeyVersion uint32) (ScanStatus, error) {
@@ -188,18 +190,25 @@ func RunPendingScanRetries(ctx context.Context, db *sql.DB, processor *Processor
 }
 
 func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Processor, logger *slog.Logger) {
-	keyVersion, ok := processor.KeyVersion()
-	if !ok {
+	versions := processor.KeyVersions()
+	if len(versions) == 0 {
 		return
 	}
-	rows, err := db.QueryContext(ctx, `
-		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size, scan_attempt_count
+	placeholders := make([]string, len(versions))
+	args := make([]any, len(versions))
+	for i, version := range versions {
+		placeholders[i] = fmt.Sprintf("$%d", i+1)
+		args[i] = int64(version)
+	}
+	query := fmt.Sprintf(`
+		SELECT id::text, storage_object_key, sha256_digest, media_type, byte_size, scan_attempt_count, encryption_key_version
 		FROM complaint_evidence_objects
-		WHERE scan_status = 'pending' AND encryption_key_version = $1
+		WHERE scan_status = 'pending' AND encryption_key_version IN (%s)
 		  AND next_scan_at <= now() AND scan_attempt_count < 1000
 		ORDER BY next_scan_at ASC, created_at ASC
 		LIMIT 25
-	`, int64(keyVersion))
+	`, strings.Join(placeholders, ","))
+	rows, err := db.QueryContext(ctx, query, args...)
 	if err != nil {
 		if ctx.Err() == nil {
 			logger.Error("pending evidence retry query failed", "error", err)
@@ -210,15 +219,17 @@ func runPendingScanRetryBatch(ctx context.Context, db *sql.DB, processor *Proces
 	for rows.Next() {
 		var item pendingEvidence
 		var digest []byte
-		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size, &item.Attempts); err != nil {
+		var keyVersion int64
+		if err := rows.Scan(&item.ID, &item.ObjectKey, &digest, &item.Info.MediaType, &item.Info.Size, &item.Attempts, &keyVersion); err != nil {
 			logger.Error("pending evidence retry row scan failed", "error", err)
 			_ = rows.Close()
 			return
 		}
-		if len(digest) != len(item.Info.SHA256) {
-			logger.Error("pending evidence manifest digest has invalid length", "evidence_id", item.ID)
+		if keyVersion <= 0 || keyVersion > int64(^uint32(0)) || len(digest) != len(item.Info.SHA256) {
+			logger.Error("pending evidence manifest metadata has invalid key version or digest", "evidence_id", item.ID)
 			continue
 		}
+		item.KeyVersion = uint32(keyVersion)
 		copy(item.Info.SHA256[:], digest)
 		pending = append(pending, item)
 	}
@@ -261,7 +272,7 @@ func retryPendingEvidence(ctx context.Context, db *sql.DB, processor *Processor,
 		}
 	}()
 
-	status, processErr := processor.RetryQuarantined(ctx, item.ObjectKey, item.Info)
+	status, processErr := processor.RetryQuarantined(ctx, item.ObjectKey, item.Info, item.KeyVersion)
 	if processErr != nil {
 		if ctx.Err() == nil {
 			logger.Warn("pending evidence remains quarantined after retry", "evidence_id", item.ID, "error", processErr)
