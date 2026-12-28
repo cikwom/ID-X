@@ -32,10 +32,10 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
 		return result, errors.New("evidence quarantine, clean storage, and malware scanner are required")
 	}
-	if quarantine, ok := p.Quarantine.(*FileStore); ok {
-		if clean, cleanOK := p.Clean.(*FileStore); cleanOK && quarantine.root == clean.root {
-			return result, errors.New("quarantine and clean evidence storage must be separate")
-		}
+	quarantineRoot := evidenceStorageRoot(p.Quarantine)
+	cleanRoot := evidenceStorageRoot(p.Clean)
+	if quarantineRoot != "" && quarantineRoot == cleanRoot {
+		return result, errors.New("quarantine and clean evidence storage must be separate")
 	}
 	quarantineKey, err := NewObjectKey()
 	if err != nil {
@@ -94,4 +94,11 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 	result.Status = ScanClean
 	result.Info = cleanInfo
 	return result, nil
+}
+
+func evidenceStorageRoot(store ObjectStore) string {
+	if rooted, ok := store.(interface{ storageRoot() string }); ok {
+		return rooted.storageRoot()
+	}
+	return ""
 }
