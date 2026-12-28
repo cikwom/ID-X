@@ -218,11 +218,16 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "evidence_upload_failed")
 		return
 	}
+	var scanErrorCode any
+	if processErr != nil {
+		scanErrorCode = "retry_failed"
+	}
 	_, err = tx.ExecContext(r.Context(), `INSERT INTO complaint_evidence_objects (
 			id, complaint_id, storage_object_key, sha256_digest, media_type,
-			byte_size, scan_status, encryption_key_version
-		) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending', $7)`,
-		evidenceID, complaintID, result.ObjectKey, result.Info.SHA256[:], result.Info.MediaType, result.Info.Size, int64(keyVersion))
+			byte_size, scan_status, encryption_key_version, scan_attempt_count,
+			last_scan_attempt_at, next_scan_at, last_scan_error_code
+		) VALUES ($1::uuid, $2::uuid, $3, $4, $5, $6, 'pending', $7, 1, now(), now(), $8)`,
+		evidenceID, complaintID, result.ObjectKey, result.Info.SHA256[:], result.Info.MediaType, result.Info.Size, int64(keyVersion), scanErrorCode)
 	if err != nil {
 		cleanupObject()
 		s.logger.Error("evidence manifest insert failed", "error", err)
@@ -255,6 +260,7 @@ func (s *Server) uploadComplaintEvidence(w http.ResponseWriter, r *http.Request)
 		"media_type": result.Info.MediaType,
 		"byte_size": result.Info.Size,
 		"scan_status": string(result.Status),
+		"scan_attempt": 1,
 	})
 	if _, err := tx.ExecContext(r.Context(), `INSERT INTO complaint_audit_events (complaint_id, actor_type, action, outcome, metadata)
 		VALUES ($1::uuid, 'system', 'evidence_received', 'success', $2::jsonb)`,
