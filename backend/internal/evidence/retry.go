@@ -19,42 +19,44 @@ type pendingEvidence struct {
 	Attempts  int
 }
 
-func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo) (ScanStatus, error) {
+func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expected ObjectInfo, expectedKeyVersion uint32) (ScanStatus, error) {
 	if p.Quarantine == nil || p.Clean == nil || p.Scanner == nil {
 		return ScanPending, errors.New("evidence quarantine, clean storage, and malware scanner are required")
 	}
 	if !validObjectKey(objectKey) {
 		return ScanPending, ErrInvalidObjectKey
 	}
-	if _, ok := p.Quarantine.(interface{ encryptedEvidenceStore() }); !ok {
-		return ScanPending, errors.New("evidence quarantine must use authenticated encryption at rest")
+	quarantine, quarantineOK := p.Quarantine.(*EncryptedStore)
+	clean, cleanOK := p.Clean.(*EncryptedStore)
+	if !quarantineOK || !cleanOK {
+		return ScanPending, errors.New("evidence stores must use authenticated encryption at rest")
 	}
-	if _, ok := p.Clean.(interface{ encryptedEvidenceStore() }); !ok {
-		return ScanPending, errors.New("clean evidence storage must use authenticated encryption at rest")
+	if expectedKeyVersion == 0 || !p.HasKeyVersion(expectedKeyVersion) {
+		return ScanPending, errors.New("pending evidence encryption key version is unavailable")
 	}
 	if expected.Size <= 0 || expected.Size > MaxEvidenceBytes || expected.MediaType == "" {
 		return ScanPending, errors.New("pending evidence manifest metadata is invalid")
 	}
 
-	quarantined, err := p.Quarantine.Open(ctx, objectKey)
+	quarantined, err := quarantine.OpenVersion(ctx, objectKey, expectedKeyVersion)
 	if errors.Is(err, os.ErrNotExist) {
-		clean, cleanErr := p.Clean.Open(ctx, objectKey)
+		cleanReader, cleanErr := clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 		if cleanErr != nil {
 			return ScanPending, fmt.Errorf("pending evidence exists in neither quarantine nor clean storage: %w", cleanErr)
 		}
-		if verifyErr := verifyEvidenceObject(clean, expected); verifyErr != nil {
-			_ = clean.Close()
+		if verifyErr := verifyEvidenceObject(cleanReader, expected); verifyErr != nil {
+			_ = cleanReader.Close()
 			return ScanPending, fmt.Errorf("verify previously promoted evidence: %w", verifyErr)
 		}
-		if closeErr := clean.Close(); closeErr != nil {
+		if closeErr := cleanReader.Close(); closeErr != nil {
 			return ScanPending, fmt.Errorf("close previously promoted evidence after integrity check: %w", closeErr)
 		}
-		clean, cleanErr = p.Clean.Open(ctx, objectKey)
+		cleanReader, cleanErr = clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 		if cleanErr != nil {
 			return ScanPending, fmt.Errorf("reopen previously promoted evidence for malware scan: %w", cleanErr)
 		}
-		cleanResult, scanErr := p.Scanner.Scan(ctx, clean)
-		closeErr := clean.Close()
+		cleanResult, scanErr := p.Scanner.Scan(ctx, cleanReader)
+		closeErr := cleanReader.Close()
 		if scanErr != nil {
 			return ScanPending, fmt.Errorf("re-scan previously promoted evidence: %w", scanErr)
 		}
@@ -70,7 +72,7 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 		return ScanPending, fmt.Errorf("open pending evidence quarantine object: %w", err)
 	}
 
-	cleanResult, scanErr := p.Scanner.Scan(ctx, quarantined)
+	scanClean, scanErr := p.Scanner.Scan(ctx, quarantined)
 	closeErr := quarantined.Close()
 	if scanErr != nil {
 		return ScanPending, fmt.Errorf("evidence scan unavailable; object remains quarantined: %w", scanErr)
@@ -78,11 +80,11 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 	if closeErr != nil {
 		return ScanPending, fmt.Errorf("close quarantined evidence after retry scan: %w", closeErr)
 	}
-	if !cleanResult {
+	if !scanClean {
 		return ScanRejected, nil
 	}
 
-	cleanObject, openCleanErr := p.Clean.Open(ctx, objectKey)
+	cleanObject, openCleanErr := clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
 	if openCleanErr == nil {
 		verifyErr := verifyEvidenceObject(cleanObject, expected)
 		closeErr = cleanObject.Close()
@@ -93,22 +95,23 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 			return ScanPending, fmt.Errorf("close existing clean evidence: %w", closeErr)
 		}
 	} else if errors.Is(openCleanErr, os.ErrNotExist) {
-		quarantined, err = p.Quarantine.Open(ctx, objectKey)
-		if err != nil {
-			return ScanPending, fmt.Errorf("reopen pending quarantine object: %w", err)
+		if err := quarantine.CopyEncryptedTo(ctx, clean, objectKey); err != nil {
+			return ScanPending, fmt.Errorf("copy pending encrypted evidence to clean storage: %w", err)
 		}
-		promoted, promoteErr := p.Clean.Put(ctx, objectKey, quarantined, MaxEvidenceBytes)
-		closeErr = quarantined.Close()
-		if promoteErr != nil {
-			return ScanPending, fmt.Errorf("promote pending evidence: %w", promoteErr)
+		cleanObject, err = clean.OpenVersion(ctx, objectKey, expectedKeyVersion)
+		if err != nil {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, fmt.Errorf("open promoted evidence for integrity verification: %w", err)
+		}
+		verifyErr := verifyEvidenceObject(cleanObject, expected)
+		closeErr = cleanObject.Close()
+		if verifyErr != nil {
+			_ = p.Clean.Delete(context.Background(), objectKey)
+			return ScanPending, fmt.Errorf("pending evidence integrity changed during promotion: %w", verifyErr)
 		}
 		if closeErr != nil {
 			_ = p.Clean.Delete(context.Background(), objectKey)
-			return ScanPending, fmt.Errorf("close quarantine stream after promotion: %w", closeErr)
-		}
-		if promoted.Size != expected.Size || promoted.SHA256 != expected.SHA256 || promoted.MediaType != expected.MediaType {
-			_ = p.Clean.Delete(context.Background(), objectKey)
-			return ScanPending, errors.New("pending evidence integrity changed during promotion")
+			return ScanPending, fmt.Errorf("close promoted evidence after integrity verification: %w", closeErr)
 		}
 	} else {
 		return ScanPending, fmt.Errorf("open clean evidence store: %w", openCleanErr)
