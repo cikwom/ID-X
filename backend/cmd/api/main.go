@@ -81,6 +81,10 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+	if evidenceProcessor != nil {
+		worker := &evidence.PendingScanWorker{DB: db, Processor: evidenceProcessor, Logger: logger, Interval: 30 * time.Second, BatchSize: 10}
+		go worker.Run(ctx)
+	}
 
 	go func() {
 		logger.Info("ID-X API starting", "port", cfg.Port)
