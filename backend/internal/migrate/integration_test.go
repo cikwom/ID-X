@@ -56,8 +56,8 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM schema_migrations").Scan(&migrationCount); err != nil {
 		t.Fatal(err)
 	}
-	if migrationCount != 12 {
-		t.Fatalf("expected twelve applied migrations, got %d", migrationCount)
+	if migrationCount != 13 {
+		t.Fatalf("expected thirteen applied migrations, got %d", migrationCount)
 	}
 	var retentionPolicyCount, activeRetentionPolicyCount int
 	if err := db.QueryRowContext(ctx, `
@@ -758,6 +758,53 @@ func TestPostgresMigrationsApplyOnceAndCreateFailClosedDirectory(t *testing.T) {
 	directorySession, directoryCSRF := createAdminSession("directory_manager", "directory.manager@example.test")
 	platformSession, platformCSRF := createAdminSession("platform_admin", "platform.admin@example.test")
 	adminAPI := adminauth.NewWithComplaintEncryptionKey(db, nil, testEncryptionKey)
+
+	// Retention preview is platform-admin-only, append-only, and strictly dry-run.
+	retentionDryRun := httptest.NewRecorder()
+	adminAPI.ServeHTTP(retentionDryRun, adminRequest(http.MethodPost, "/api/v1/admin/retention/dry-run", nil, platformSession, platformCSRF))
+	if retentionDryRun.Code != http.StatusOK {
+		t.Fatalf("platform admin retention dry-run returned %d: %s", retentionDryRun.Code, retentionDryRun.Body.String())
+	}
+	var retentionPreview struct {
+		Data struct {
+			DeletionPerformed bool `json:"deletion_performed"`
+			AutomaticDeletionEnabled bool `json:"automatic_deletion_enabled"`
+			Categories []struct {
+				PolicyStatus string `json:"policy_status"`
+				CandidateCount int64 `json:"candidate_count"`
+				PurgeableCount int64 `json:"purgeable_count"`
+			} `json:"categories"`
+		} `json:"data"`
+	}
+	if err := json.Unmarshal(retentionDryRun.Body.Bytes(), &retentionPreview); err != nil {
+		t.Fatalf("decode retention preview: %v", err)
+	}
+	if retentionPreview.Data.DeletionPerformed || retentionPreview.Data.AutomaticDeletionEnabled || len(retentionPreview.Data.Categories) != 7 {
+		t.Fatalf("retention preview must be dry-run only with seven categories: %+v", retentionPreview.Data)
+	}
+	for _, category := range retentionPreview.Data.Categories {
+		if category.PolicyStatus != "no_approved_policy" || category.CandidateCount != 0 || category.PurgeableCount != 0 {
+			t.Fatalf("empty retention policy registry must produce no candidates: %+v", category)
+		}
+	}
+	caseManagerRetention := httptest.NewRecorder()
+	adminAPI.ServeHTTP(caseManagerRetention, adminRequest(http.MethodPost, "/api/v1/admin/retention/dry-run", nil, caseSession, caseCSRF))
+	if caseManagerRetention.Code != http.StatusForbidden {
+		t.Fatalf("case manager must not access retention governance, got %d", caseManagerRetention.Code)
+	}
+	var retentionRunCount int
+	if err := db.QueryRowContext(ctx, "SELECT count(*) FROM complaint_retention_review_runs").Scan(&retentionRunCount); err != nil {
+		t.Fatal(err)
+	}
+	if retentionRunCount != 1 {
+		t.Fatalf("expected one append-only dry-run record, got %d", retentionRunCount)
+	}
+	if _, err := db.ExecContext(ctx, "UPDATE complaint_retention_review_runs SET mode = 'dry_run'"); err == nil {
+		t.Fatal("retention review history must reject updates")
+	}
+	if _, err := db.ExecContext(ctx, "DELETE FROM complaint_retention_review_runs"); err == nil {
+		t.Fatal("retention review history must reject deletion")
+	}
 
 	queueResponse := httptest.NewRecorder()
 	adminAPI.ServeHTTP(queueResponse, adminRequest(http.MethodGet, "/api/v1/admin/complaints/review-queue", nil, caseSession, caseCSRF))
