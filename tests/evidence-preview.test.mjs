@@ -112,3 +112,16 @@ test("keeps files local when HTTP status and scan state disagree", async () => {
   );
   assert.equal(results[0].stored, false);
 });
+
+
+test("accepts a complete rejected receipt without treating it as clean", async () => {
+  const evidence = new Blob(["rejected content"], {type:"application/pdf"});
+  Object.defineProperty(evidence, "name", {value:"rejected.pdf"});
+  const results = await uploadEvidenceFiles("IDX-" + "F".repeat(32), [evidence], async () =>
+    new Response(JSON.stringify({evidence_id:"evidence-receipt-id", scan_status:"rejected"}), {
+      status:422, headers:{"Content-Type":"application/json"}
+    })
+  );
+  assert.equal(results[0].stored, true);
+  assert.equal(results[0].scanStatus, "rejected");
+});
