@@ -7,6 +7,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,13 @@ type Config struct {
 	EvidenceCleanRoot string
 	EvidenceClamAVAddress string
 	EvidenceScannerTimeout time.Duration
+	EvidenceStorageBackend string
+	EvidenceS3Endpoint string
+	EvidenceS3Region string
+	EvidenceS3QuarantineBucket string
+	EvidenceS3CleanBucket string
+	EvidenceS3AccessKey string
+	EvidenceS3SecretKey string
 }
 
 func Load() (Config, error) {
@@ -113,16 +121,34 @@ func Load() (Config, error) {
 		return Config{}, fmt.Errorf("ID_X_EVIDENCE_ENCRYPTION_KEY must be different from the rate-limit HMAC key")
 	}
 
+	evidenceStorageBackend := strings.ToLower(strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_STORAGE_BACKEND")))
+	if evidenceStorageBackend == "" { evidenceStorageBackend = "filesystem" }
+	if evidenceStorageBackend != "filesystem" && evidenceStorageBackend != "s3" {
+		return Config{}, fmt.Errorf("ID_X_EVIDENCE_STORAGE_BACKEND must be filesystem or s3")
+	}
 	var evidenceQuarantineRoot, evidenceCleanRoot, evidenceClamAVAddress string
+	var evidenceS3Endpoint, evidenceS3Region, evidenceS3QuarantineBucket, evidenceS3CleanBucket, evidenceS3AccessKey, evidenceS3SecretKey string
 	evidenceScannerTimeout := 30 * time.Second
 	if evidenceStorageEnabled {
-		var pathErr error
-		evidenceQuarantineRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_QUARANTINE_ROOT")
-		if pathErr != nil { return Config{}, pathErr }
-		evidenceCleanRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_CLEAN_ROOT")
-		if pathErr != nil { return Config{}, pathErr }
-		if pathsOverlap(evidenceQuarantineRoot, evidenceCleanRoot) {
-			return Config{}, fmt.Errorf("evidence quarantine and clean storage roots must be separate, non-overlapping directories")
+		if evidenceStorageBackend == "filesystem" {
+			var pathErr error
+			evidenceQuarantineRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_QUARANTINE_ROOT")
+			if pathErr != nil { return Config{}, pathErr }
+			evidenceCleanRoot, pathErr = requiredAbsolutePath("ID_X_EVIDENCE_CLEAN_ROOT")
+			if pathErr != nil { return Config{}, pathErr }
+			if pathsOverlap(evidenceQuarantineRoot, evidenceCleanRoot) {
+				return Config{}, fmt.Errorf("evidence quarantine and clean storage roots must be separate, non-overlapping directories")
+			}
+		} else {
+			evidenceS3Endpoint = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_ENDPOINT"))
+			evidenceS3Region = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_REGION"))
+			evidenceS3QuarantineBucket = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_QUARANTINE_BUCKET"))
+			evidenceS3CleanBucket = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_CLEAN_BUCKET"))
+			evidenceS3AccessKey = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_ACCESS_KEY"))
+			evidenceS3SecretKey = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_S3_SECRET_KEY"))
+			if err := validateS3StorageSettings(evidenceS3Endpoint, evidenceS3Region, evidenceS3QuarantineBucket, evidenceS3CleanBucket, evidenceS3AccessKey, evidenceS3SecretKey); err != nil {
+				return Config{}, err
+			}
 		}
 		evidenceClamAVAddress = strings.TrimSpace(os.Getenv("ID_X_EVIDENCE_CLAMAV_ADDRESS"))
 		if !privateClamAVAddress(evidenceClamAVAddress) {
@@ -150,7 +176,52 @@ func Load() (Config, error) {
 		EvidenceCleanRoot: evidenceCleanRoot,
 		EvidenceClamAVAddress: evidenceClamAVAddress,
 		EvidenceScannerTimeout: evidenceScannerTimeout,
+		EvidenceStorageBackend: evidenceStorageBackend,
+		EvidenceS3Endpoint: evidenceS3Endpoint,
+		EvidenceS3Region: evidenceS3Region,
+		EvidenceS3QuarantineBucket: evidenceS3QuarantineBucket,
+		EvidenceS3CleanBucket: evidenceS3CleanBucket,
+		EvidenceS3AccessKey: evidenceS3AccessKey,
+		EvidenceS3SecretKey: evidenceS3SecretKey,
 	}, nil
+}
+
+
+func validateS3StorageSettings(endpoint, region, quarantineBucket, cleanBucket, accessKey, secretKey string) error {
+	parsed, err := url.Parse(endpoint)
+	if err != nil || !parsed.IsAbs() || parsed.Hostname() == "" || parsed.User != nil ||
+		parsed.RawQuery != "" || parsed.Fragment != "" || (parsed.Path != "" && parsed.Path != "/") {
+		return fmt.Errorf("ID_X_EVIDENCE_S3_ENDPOINT must be an absolute origin URL without credentials, path, query, or fragment")
+	}
+	if parsed.Scheme != "https" {
+		host := strings.Trim(parsed.Hostname(), "[]")
+		ip := net.ParseIP(host)
+		if parsed.Scheme != "http" || !(strings.EqualFold(host, "localhost") || (ip != nil && ip.IsLoopback())) {
+			return fmt.Errorf("ID_X_EVIDENCE_S3_ENDPOINT must use HTTPS (HTTP is allowed only on loopback for local development)")
+		}
+	}
+	if region == "" || len(region) > 64 {
+		return fmt.Errorf("ID_X_EVIDENCE_S3_REGION is required")
+	}
+	validBucket := func(bucket string) bool {
+		if len(bucket) < 3 || len(bucket) > 63 || bucket != strings.ToLower(bucket) ||
+			strings.Contains(bucket, "..") || strings.Contains(bucket, ".-") || strings.Contains(bucket, "-.") ||
+			net.ParseIP(bucket) != nil {
+			return false
+		}
+		for i, r := range bucket {
+			allowed := r >= 'a' && r <= 'z' || r >= '0' && r <= '9' || r == '.' || r == '-'
+			if !allowed || (i == 0 || i == len(bucket)-1) && (r == '.' || r == '-') { return false }
+		}
+		return true
+	}
+	if !validBucket(quarantineBucket) || !validBucket(cleanBucket) || quarantineBucket == cleanBucket {
+		return fmt.Errorf("ID_X_EVIDENCE_S3_QUARANTINE_BUCKET and ID_X_EVIDENCE_S3_CLEAN_BUCKET must be valid, distinct bucket names")
+	}
+	if strings.TrimSpace(accessKey) == "" || strings.TrimSpace(secretKey) == "" {
+		return fmt.Errorf("S3-compatible evidence storage requires ID_X_EVIDENCE_S3_ACCESS_KEY and ID_X_EVIDENCE_S3_SECRET_KEY")
+	}
+	return nil
 }
 
 func requiredAbsolutePath(name string) (string, error) {
