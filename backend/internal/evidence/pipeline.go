@@ -71,7 +71,7 @@ func (p Processor) Ingest(ctx context.Context, source io.Reader) (ProcessResult,
 		return result, nil
 	}
 
-		quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
+	quarantined, err = p.Quarantine.Open(ctx, quarantineKey)
 	if err != nil {
 		return result, fmt.Errorf("reopen quarantined evidence: %w", err)
 	}
