@@ -46,6 +46,16 @@ func (p Processor) RetryQuarantined(ctx context.Context, objectKey string, expec
 		if verifyErr := verifyEvidenceObject(clean, expected); verifyErr != nil {
 			return ScanPending, fmt.Errorf("verify previously promoted evidence: %w", verifyErr)
 		}
+		if _, err := clean.Seek(0, io.SeekStart); err != nil {
+			return ScanPending, fmt.Errorf("rewind previously promoted evidence for malware scan: %w", err)
+		}
+		cleanResult, scanErr := p.Scanner.Scan(ctx, clean)
+		if scanErr != nil {
+			return ScanPending, fmt.Errorf("re-scan previously promoted evidence: %w", scanErr)
+		}
+		if !cleanResult {
+			return ScanRejected, nil
+		}
 		return ScanClean, nil
 	}
 	if err != nil {
