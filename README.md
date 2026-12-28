@@ -145,7 +145,7 @@ The front end is a static, mobile-responsive experience built with plain HTML, C
 - Encounter location, landmark, date/time, encrypted road/checkpoint/station details, optional officer/vehicle information, and consent-confirmed encrypted witness details.
 - Anonymous or confidential reporting. Confidential contact is stored separately and access is restricted/audited.
 - Private case reference displayed only after the API confirms acceptance, plus a status lookup that sends the reference in a JSON POST body.
-- Complaint intake and evidence uploads remain disabled by default. The API now has an opt-in multipart evidence upload route wired to encrypted quarantine/clean storage, ClamAV scanning, the private evidence manifest, and system audit events. A scanner outage leaves the encrypted object pending and inaccessible in quarantine; a background worker retries up to 25 due objects per pass, using PostgreSQL advisory locks, bounded exponential backoff, and audited scan transitions. After 1,000 failed retry attempts, an item remains quarantined for manual review. The front end still only previews selected files locally and does not submit them. The report form offers optional device-GPS capture after a user click, manual location provenance, device timezone capture, exact/approximate/unknown incident-time metadata, and manual coordinate entry without an external map provider. A geographic basemap/drag-to-place map remains deferred pending privacy review. Role-restricted audited evidence retrieval, frontend upload integration, production-ready shared storage, retention/deletion, backup/restore, and agency referral remain outstanding.
+- Complaint intake and evidence uploads remain disabled by default. The opt-in multipart evidence endpoint is wired to encrypted quarantine/clean storage, ClamAV scanning, the private evidence manifest, and system audit events. The citizen page keeps selected files local until the server accepts the report, then uploads each file individually; it requires a matching HTTP status, evidence ID, and scan state before clearing a local file. Pending, clean, and rejected states are shown, while failed or uncertain receipts remain local for retry. The admin workspace lists evidence scan states and offers downloads only for clean files to authorised case managers and platform administrators; listing and download are audited, and the complete encrypted stream is verified before bytes are served. A background worker retries up to 25 due objects per pass, using PostgreSQL advisory locks, bounded exponential backoff, and audited scan transitions. After 1,000 failed retry attempts, an item remains quarantined for manual review. The filesystem store is single-host only. An S3-compatible adapter is available for shared storage and now refuses buckets without versioning enabled, but no real service or bucket has been provisioned or operationally verified. The report form offers optional device-GPS capture after a user click, manual location provenance, device timezone capture, exact/approximate/unknown incident-time metadata, and manual coordinate entry without an external map provider. A geographic basemap/drag-to-place map remains deferred pending privacy review. Production storage policy verification, key rotation, retention/deletion, backup/restore, and agency referral remain outstanding.
 
 The public officer directory and complaint forms call the Go API through same-origin `/api/v1` requests. Any deployment must route those paths to the API on the same origin (or provide an explicitly reviewed equivalent); no public hosting or live integration has been configured.
 
@@ -193,14 +193,19 @@ See [docs/citizen-safety-guidance.md](docs/citizen-safety-guidance.md) for sourc
 - [x] Add a role-aware complaint workspace to the `/admin` dashboard for case managers, privacy officers, auditors, and platform admins.
 - [x] Add PostgreSQL-backed distributed rate limits for complaint submissions and case-status lookups, using short-lived HMAC fingerprints rather than raw IP addresses.
 - [x] Add the empty retention-policy registry, legal-hold protection, and data-subject request register without activating retention durations or automated deletion.
-- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, audited evidence retrieval, and verified agency referral before live use.
+- [ ] Complete the legally reviewed privacy notice and retention schedule, implement approved deletion/anonymisation workflows, abuse/idempotency controls, and verified agency referral before live use.
+- [x] Connect the citizen's local evidence previews to the gated multipart upload API; retain uncertain/failed files locally and validate the server's evidence ID, HTTP status, and scan state before clearing a file.
+- [x] Add role-restricted evidence listing and download in the administrator workspace; show pending/clean/rejected states and expose downloads only for clean evidence to case managers and platform administrators.
+- [x] Audit evidence listing and download, and verify the complete authenticated encrypted stream, manifest size, SHA-256 and media type before sending any bytes.
+- [ ] Validate and operate shared private storage across API instances; the S3-compatible adapter requires versioned buckets but still needs provider-specific public-access policy checks, backups, and restore testing.
 - [x] Add private filesystem storage with opaque keys, restrictive permissions, streaming size limits, content-signature checks, and SHA-256 metadata; the opt-in upload API now writes encrypted evidence to separate quarantine/clean roots and records the manifest transactionally.
 - [x] Add a ClamAV daemon scanner adapter and quarantine pipeline; scanner errors remain pending/quarantined and infected files are never promoted to clean storage.
 - [x] Add chunked AES-256-GCM evidence storage with per-chunk authentication and an authenticated footer binding size, chunk count, and SHA-256; add dedicated encryption-key configuration and immutable manifest key-version metadata. The API instantiates encrypted quarantine and clean stores only when explicitly configured.
 - [x] Add the case-reference-based multipart evidence upload API, ClamAV scan transitions, pending/rejected quarantine handling, duplicate and aggregate-size limits, and transactional manifest/audit writes. Uploads remain disabled by default.
 - [x] Add a pending-scan retry worker with PostgreSQL advisory locking, integrity verification, bounded exponential backoff, and transactional audit events.
-- [ ] Add production-ready shared storage, role-restricted audited retrieval, retention/deletion, and backup/restore.
-- [ ] Complete incident capture UX: secure upload handling, encrypted evidence storage, audited evidence retrieval, geographic map display/drag-to-place after privacy review, and clear provenance labels.
+- [ ] Complete production-ready shared storage policy verification, key rotation/keyring support, retention/deletion, and backup/restore.
+- [x] Connect the citizen evidence selection flow to encrypted upload and the administrator evidence panel to audited, role-restricted retrieval with scan-state labels.
+- [ ] Complete incident capture UX: geographic map display/drag-to-place after privacy review, and any remaining provenance labels.
 - [x] Add manual coordinate-pin entry/correction without third-party map tiles; pin coordinates remain encrypted by the API.
 - [x] Add user-initiated camera/photo/video/file selection with local previews only; no file bytes are uploaded or included in complaint requests.
 - [x] Add optional user-initiated GPS capture with accuracy/timestamp, manual-location provenance, device timezone, and exact/approximate/unknown incident-time metadata.
@@ -210,13 +215,12 @@ The anonymous path does not request contact details and does not create a confid
 
 ## Next implementation sequence
 
-1. Add role-restricted evidence listing and download, with per-file access auditing and full authenticated-stream integrity verification before bytes are sent.
-2. Connect the browser's local previews to the upload endpoint and show clean, pending, and rejected states safely.
-3. Provision and validate production-ready shared private storage without public URLs or unapproved paid services.
-4. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage.
-5. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
-6. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
-7. Complete qualified Nigerian privacy/legal review, administrator MFA/session safeguards, independent security review, and incident-response readiness before any live use.
+1. Validate and operate shared private storage across multiple API instances, including private bucket policy, versioning, least-privilege credentials, backups, and a restore drill; do not provision a provider without approval.
+2. Implement evidence key rotation/keyring support and a recoverable key-custody process before real evidence is stored.
+3. Implement approved retention/deletion and legal-hold-aware evidence lifecycle handling, plus backup/restore coverage.
+4. Add remaining abuse controls, including idempotency and duplicate/threat review with fair-process safeguards.
+5. Verify official agency referral routes and implement secure referral delivery and acknowledgement tracking.
+6. Complete qualified Nigerian privacy/legal review, administrator MFA/session safeguards, independent security review, and incident-response readiness before any live use.
 
 See docs/private-evidence-storage-design.md for the current implementation boundary and remaining safeguards.
 
