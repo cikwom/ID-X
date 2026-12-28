@@ -31,9 +31,9 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if err != nil {
 		return nil, fmt.Errorf("create private evidence verification spool: %w", err)
 	}
-	ok := false
+	tempReady := false
 	defer func() {
-		if !ok {
+		if !tempReady {
 			name := file.Name()
 			_ = file.Close()
 			_ = os.Remove(name)
@@ -83,6 +83,6 @@ func OpenVerifiedTempFile(ctx context.Context, store ObjectStore, objectKey stri
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
 		return nil, fmt.Errorf("rewind evidence verification spool: %w", err)
 	}
-	ok = true
+	tempReady = true
 	return file, nil
 }
