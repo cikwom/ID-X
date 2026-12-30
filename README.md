@@ -298,3 +298,13 @@ Current foundations include private case references, PostgreSQL-backed rate limi
 7. Run the full relevant Go, PostgreSQL integration, JavaScript, and browser test suites; fix failures before merging each focused PR.
 
 **Release guardrail:** public complaint intake and evidence uploads remain disabled. No production deployment, real complaint, real evidence, or paid infrastructure is authorised by this checkpoint. Do not proceed to the next roadmap area until both priority workstreams pass their stated acceptance criteria and their status is documented here.
+
+
+## Visual refresh — purple landing page and theme switcher
+
+- Refreshed the landing hero with a shorter message, clearer primary action, and a simplified accountability-focused panel.
+- Introduced a purple / lavender palette with teal and soft-pink accents.
+- Added softly animated ambient background gradients, with reduced-motion support.
+- Added a Light / Dark mode toggle; the selected preference is saved locally in the browser, with system preference used when no choice has been saved.
+- Applied theme-aware colors to the directory, forms, evidence previews, case-status components, notices, and navigation.
+- This is a presentation-only change. It does not enable complaint intake, evidence uploads, or live reporting.
