@@ -3,34 +3,39 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#123d2b">
+  <meta name="theme-color" content="#6d42c7">
   <meta name="description" content="ID-X helps people document public enforcement encounters, even when an officer's identity is unavailable.">
   <title>Report an encounter · ID-X</title>
   <link rel="stylesheet" href="styles.css">
+  <script src="theme.js" defer></script>
   <script src="app.js" defer></script>
   <script type="module" src="evidence-preview.mjs"></script>
 </head>
 <body>
   <header class="site-header">
     <a class="brand" href="#" aria-label="ID-X home"><span class="brand-mark">ID</span><span>ID-X<small>PUBLIC ACCOUNTABILITY</small></span></a>
-    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a class="nav-directory" href="#directory">Find an officer</a><a href="#report">Report</a><a href="#case-status">Check case</a><a href="#safety">Your safety</a><a class="nav-cta" href="#encounter-log">Private notes</a></nav>
+    <nav aria-label="Main navigation"><a href="#how-it-works">How it works</a><a class="nav-directory" href="#directory">Find an officer</a><a href="#report">Report</a><a class="nav-cta" href="#encounter-log">Private notes</a><button class="theme-toggle" type="button" data-theme-toggle aria-label="Switch to dark mode"><span aria-hidden="true">☾</span><span class="theme-toggle-label">Dark mode</span></button></nav>
   </header>
 
   <main>
     <section class="hero">
       <div class="hero-copy">
-        <p class="eyebrow"><span></span> CITIZEN REPORTING · NIGERIA</p>
-        <h1>You can document an encounter <em>without knowing the officer’s name.</em></h1>
-        <p class="hero-lede">No visible name tag? No service number? You can still submit an encounter report when secure intake is enabled on the server. ID-X does not yet refer reports to agencies; you can also keep a private local note.</p>
-        <a class="primary-link" href="#report">Submit an encounter report <span aria-hidden="true">↗</span></a>
-        <p class="micro-note">You do not need to confront an officer or collect personal information to continue.</p>
+        <p class="eyebrow"><span></span> CITIZEN ACCOUNTABILITY · NIGERIA</p>
+        <h1>Every encounter deserves <em>a clear record.</em></h1>
+        <p class="hero-lede">A safer, simpler way to understand who is serving, document an encounter and know what to do next — even when an officer's identity is unavailable.</p>
+        <div class="hero-actions">
+          <a class="primary-link" href="#report">Document an encounter <span aria-hidden="true">↗</span></a>
+          <a class="secondary-link" href="#how-it-works">Explore how it works</a>
+        </div>
+        <p class="micro-note">Your safety comes first. Never put yourself at risk to collect evidence.</p>
       </div>
-      <aside class="hero-panel" aria-label="Reporting principles">
-        <div class="panel-top"><span class="pulse"></span> YOUR SAFETY COMES FIRST</div>
-        <div class="panel-stat"><strong>01</strong><div><b>Document with or without ID</b><small>Officer identification is optional.</small></div></div>
-        <div class="panel-stat"><strong>02</strong><div><b>Prepare details safely</b><small>No need to collect more evidence.</small></div></div>
-        <div class="panel-stat"><strong>03</strong><div><b>Keep the process fair</b><small>An allegation is not a finding of guilt.</small></div></div>
-        <div class="flag-rule"><i></i><i></i><i></i></div>
+      <aside class="hero-panel" aria-label="ID-X principles">
+        <div class="panel-orbit orbit-one"></div><div class="panel-orbit orbit-two"></div>
+        <div class="panel-top"><span class="pulse"></span> ACCOUNTABILITY, WITH CARE</div>
+        <div class="hero-panel-mark">ID<span>×</span></div>
+        <h2>Know who is serving.<br>Record what happened.</h2>
+        <p>Clear information. Safer reporting. Fair process.</p>
+        <div class="hero-tags"><span>Privacy first</span><span>Fair review</span><span>Verified records</span></div>
       </aside>
     </section>
 
